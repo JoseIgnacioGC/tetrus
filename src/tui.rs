@@ -1,9 +1,11 @@
 mod board_widget;
+mod gameover_widget;
 mod held_block_widget;
 mod menu_widget;
 mod metrics_widget;
 mod movement_widget;
 mod next_blocks_widget;
+mod warning_widget;
 
 #[cfg(debug_assertions)]
 mod debug_widget;
@@ -18,13 +20,12 @@ use crate::tui::{
     metrics_widget::MetricsWidget,
     movement_widget::MovementWidget,
     next_blocks_widget::NextBlocksWidget,
+    warning_widget::WarningWidget,
 };
 use ratatui::{
-    layout::{Margin, Rect},
-    macros::{constraint, horizontal, line, span, vertical},
-    style::{Color, Stylize},
-    text::{Line, Text},
-    widgets::{Block, Clear},
+    macros::{constraint, horizontal, line, vertical},
+    style::Stylize,
+    text::Line,
     DefaultTerminal, Frame,
 };
 
@@ -33,7 +34,7 @@ use std::{io, time::Duration};
 
 use crate::{
     colors::ORANGE,
-    constants::{COLUMNS, MIN_TERMINAL_HEIGHT, MIN_TERMINAL_WIDTH, ROWS},
+    constants::{COLUMNS, ROWS},
 };
 
 #[derive(PartialEq, Clone, Copy)]
@@ -66,6 +67,7 @@ pub struct Game<'a> {
     held_block_widget: HeldBlockWidget,
     next_blocks_widget: NextBlocksWidget,
     gameover_widget: GameoverWidget<'a>,
+    warning_widget: WarningWidget,
     #[cfg(debug_assertions)]
     debug_widget: DebugWidget,
 }
@@ -95,6 +97,7 @@ impl<'a> Game<'a> {
             held_block_widget: HeldBlockWidget::new(),
             next_blocks_widget: NextBlocksWidget::new(),
             gameover_widget: GameoverWidget::new(),
+            warning_widget: WarningWidget::new(),
             #[cfg(debug_assertions)]
             debug_widget: DebugWidget::new(),
         }
@@ -195,10 +198,7 @@ impl<'a> Game<'a> {
                     }
                 };
 
-                let area = frame.area();
-                if area.width < MIN_TERMINAL_WIDTH || area.height < MIN_TERMINAL_HEIGHT {
-                    self.render_size_warning(frame);
-                }
+                frame.render_widget(&self.warning_widget, frame.area());
             })?;
         }
 
@@ -270,58 +270,4 @@ impl<'a> Game<'a> {
     fn render_gameover(&mut self, frame: &mut Frame) {
         frame.render_widget(&mut self.gameover_widget, frame.area());
     }
-
-    fn render_size_warning(&self, frame: &mut Frame) {
-        let area = frame.area();
-        let border_block = Block::bordered()
-            .border_style(Color::Rgb(180, 80, 80))
-            .title(span!(" WARNING ").red().bold());
-
-        frame.render_widget(border_block, area);
-
-        let mut lines = Vec::new();
-        lines.push(Line::from("Expand your window".red().bold()));
-
-        if area.width < MIN_TERMINAL_WIDTH {
-            let diff = MIN_TERMINAL_WIDTH - area.width;
-            let width_color = if diff <= 4 { ORANGE } else { Color::Red };
-            lines.push(Line::from(vec![
-                span!("width ").dim().bold(),
-                span!("is ").dim(),
-                span!("{}", area.width).fg(width_color).bold(),
-                span!(" should be ").dim(),
-                span!("≥ {}", MIN_TERMINAL_WIDTH).green().bold(),
-            ]));
-        }
-
-        if area.height < MIN_TERMINAL_HEIGHT {
-            let diff = MIN_TERMINAL_HEIGHT - area.height;
-            let height_color = if diff <= 3 { ORANGE } else { Color::Red };
-            lines.push(Line::from(vec![
-                span!("height ").dim().bold(),
-                span!("is ").dim(),
-                span!("{}", area.height).fg(height_color).bold(),
-                span!(" should be ").dim(),
-                span!("≥ {}", MIN_TERMINAL_HEIGHT).green().bold(),
-            ]));
-        }
-
-        let modal_width = 34.min(area.width.saturating_sub(2));
-        let modal_height = ((lines.len() as u16) + 2).min(area.height.saturating_sub(2));
-
-        if modal_width >= 12 && modal_height >= 3 {
-            let modal_x = area.right().saturating_sub(modal_width + 1);
-            let modal_y = area.bottom().saturating_sub(modal_height + 1);
-            let modal_area = Rect::new(modal_x, modal_y, modal_width, modal_height);
-
-            let modal_block = Block::bordered().border_style(Color::Rgb(180, 80, 80));
-            let inner_area = modal_area.inner(Margin::new(1, 1));
-
-            frame.render_widget(Clear, modal_area);
-            frame.render_widget(modal_block, modal_area);
-            frame.render_widget(Text::from(lines), inner_area);
-        }
-    }
 }
-
-mod gameover_widget;

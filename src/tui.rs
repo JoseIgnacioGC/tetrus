@@ -20,9 +20,11 @@ use crate::tui::{
     next_blocks_widget::NextBlocksWidget,
 };
 use ratatui::{
-    macros::{constraint, horizontal, line, vertical},
-    style::Stylize,
-    text::Line,
+    layout::{Margin, Rect},
+    macros::{constraint, horizontal, line, span, vertical},
+    style::{Color, Stylize},
+    text::{Line, Text},
+    widgets::{Block, Clear},
     DefaultTerminal, Frame,
 };
 
@@ -31,7 +33,7 @@ use std::{io, time::Duration};
 
 use crate::{
     colors::ORANGE,
-    constants::{COLUMNS, ROWS},
+    constants::{COLUMNS, MIN_TERMINAL_HEIGHT, MIN_TERMINAL_WIDTH, ROWS},
 };
 
 #[derive(PartialEq, Clone, Copy)]
@@ -172,8 +174,7 @@ impl<'a> Game<'a> {
                                 let score = self.board_widget.board.stats.score;
                                 let lines = self.board_widget.board.stats.cleaned_lines;
                                 let level = self.board_widget.board.stats.level;
-                                self.gameover_widget
-                                    .setup_endless(score, lines, level);
+                                self.gameover_widget.setup_endless(score, lines, level);
                             }
                             ActiveGameMode::LearnMoves { .. } => {
                                 self.gameover_widget.setup_learn_moves();
@@ -193,6 +194,11 @@ impl<'a> Game<'a> {
                         self.render_gameover(frame);
                     }
                 };
+
+                let area = frame.area();
+                if area.width < MIN_TERMINAL_WIDTH || area.height < MIN_TERMINAL_HEIGHT {
+                    self.render_size_warning(frame);
+                }
             })?;
         }
 
@@ -263,6 +269,58 @@ impl<'a> Game<'a> {
 
     fn render_gameover(&mut self, frame: &mut Frame) {
         frame.render_widget(&mut self.gameover_widget, frame.area());
+    }
+
+    fn render_size_warning(&self, frame: &mut Frame) {
+        let area = frame.area();
+        let border_block = Block::bordered()
+            .border_style(Color::Rgb(180, 80, 80))
+            .title(span!(" WARNING ").red().bold());
+
+        frame.render_widget(border_block, area);
+
+        let mut lines = Vec::new();
+        lines.push(Line::from("Expand your window".red().bold()));
+
+        if area.width < MIN_TERMINAL_WIDTH {
+            let diff = MIN_TERMINAL_WIDTH - area.width;
+            let width_color = if diff <= 4 { ORANGE } else { Color::Red };
+            lines.push(Line::from(vec![
+                span!("width ").dim().bold(),
+                span!("is ").dim(),
+                span!("{}", area.width).fg(width_color).bold(),
+                span!(" should be ").dim(),
+                span!("≥ {}", MIN_TERMINAL_WIDTH).green().bold(),
+            ]));
+        }
+
+        if area.height < MIN_TERMINAL_HEIGHT {
+            let diff = MIN_TERMINAL_HEIGHT - area.height;
+            let height_color = if diff <= 3 { ORANGE } else { Color::Red };
+            lines.push(Line::from(vec![
+                span!("height ").dim().bold(),
+                span!("is ").dim(),
+                span!("{}", area.height).fg(height_color).bold(),
+                span!(" should be ").dim(),
+                span!("≥ {}", MIN_TERMINAL_HEIGHT).green().bold(),
+            ]));
+        }
+
+        let modal_width = 34.min(area.width.saturating_sub(2));
+        let modal_height = ((lines.len() as u16) + 2).min(area.height.saturating_sub(2));
+
+        if modal_width >= 12 && modal_height >= 3 {
+            let modal_x = area.right().saturating_sub(modal_width + 1);
+            let modal_y = area.bottom().saturating_sub(modal_height + 1);
+            let modal_area = Rect::new(modal_x, modal_y, modal_width, modal_height);
+
+            let modal_block = Block::bordered().border_style(Color::Rgb(180, 80, 80));
+            let inner_area = modal_area.inner(Margin::new(1, 1));
+
+            frame.render_widget(Clear, modal_area);
+            frame.render_widget(modal_block, modal_area);
+            frame.render_widget(Text::from(lines), inner_area);
+        }
     }
 }
 

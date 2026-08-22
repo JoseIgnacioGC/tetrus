@@ -56,7 +56,7 @@
 
 ### UI/UX
 
-- [ ] Display a borders around the entire tui if the terminal is smaller than the min width ( based on COLUMNS \* 2 + gaps) or min height (based on ROWS \* 2 + the title + gaps), Display a warning message.
+- [x] Display a borders around the entire tui if the terminal is smaller than the min width ( based on COLUMNS \* 2 + gaps) or min height (based on ROWS \* 2 + the title + gaps), Display a warning message.
 
 ### Others
 

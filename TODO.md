@@ -70,7 +70,7 @@
 - [x] Improve x axis translation feel (DAS/ARR).
 - [x] Implement better score system (T-Spin, Back-to-Back, Perfect Clear).
 - [x] Add an option to return to menu in game over.
-- [ ] Block "space" key for some time when you die to avoid unintentional fast restart.
+- [x] Block "space" key for some time when you die to avoid unintentional fast restart.
 - [ ] Implement optional (or default) background color.
 - [x] Implement local stored score system.
 - [x] Implement display top 5 best scores in game over modal.

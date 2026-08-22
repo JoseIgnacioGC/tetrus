@@ -8,8 +8,11 @@ use ratatui::{
     widgets::{Block, Clear, Widget},
 };
 
+use std::time::Instant;
+
 use crate::{
     colors::{BRONZE, GOLD, SILVER},
+    constants::GAMEOVER_SPACE_LOCK_DURATION,
     scores::{HighScores, Initials, ScoreEntry},
 };
 
@@ -47,6 +50,7 @@ pub struct GameoverWidget<'a> {
     qualified_rank: Option<usize>,
     highlighted_rank: Option<usize>,
     initials: Initials,
+    opened_at: Instant,
 }
 
 impl<'a> GameoverWidget<'a> {
@@ -64,6 +68,7 @@ impl<'a> GameoverWidget<'a> {
             qualified_rank: None,
             highlighted_rank: None,
             initials: Initials::new(),
+            opened_at: Instant::now(),
         }
     }
 
@@ -77,6 +82,7 @@ impl<'a> GameoverWidget<'a> {
         self.initials = Initials::new();
         self.high_scores = HighScores::load();
         self.qualified_rank = self.high_scores.check_qualification("endless", score);
+        self.opened_at = Instant::now();
 
         if self.qualified_rank.is_some() {
             self.stage = GameoverStage::EnteringInitials;
@@ -93,6 +99,7 @@ impl<'a> GameoverWidget<'a> {
         self.stage = GameoverStage::Menu;
         self.qualified_rank = None;
         self.highlighted_rank = None;
+        self.opened_at = Instant::now();
     }
 
     pub fn handle_key_event(&mut self, event: KeyEvent) -> GameoverState {
@@ -123,6 +130,7 @@ impl<'a> GameoverWidget<'a> {
                     );
                     self.highlighted_rank = Some(rank);
                     self.stage = GameoverStage::Menu;
+                    self.opened_at = Instant::now();
                     GameoverState::Pass
                 }
                 _ => GameoverState::Pass,
@@ -138,7 +146,19 @@ impl<'a> GameoverWidget<'a> {
                         self.option_index = (self.option_index + 1) % options_len;
                         GameoverState::Pass
                     }
-                    KeyCode::Enter | KeyCode::Char(' ') => match self.option_index {
+                    KeyCode::Char(' ') => {
+                        if self.opened_at.elapsed() < GAMEOVER_SPACE_LOCK_DURATION {
+                            GameoverState::Pass
+                        } else {
+                            match self.option_index {
+                                0 => GameoverState::EnterGame,
+                                1 => GameoverState::EnterMenu,
+                                2 => GameoverState::Brake,
+                                _ => unreachable!(),
+                            }
+                        }
+                    }
+                    KeyCode::Enter => match self.option_index {
                         0 => GameoverState::EnterGame,
                         1 => GameoverState::EnterMenu,
                         2 => GameoverState::Brake,

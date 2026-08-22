@@ -86,18 +86,24 @@ impl Block {
         }
     }
 
-    pub fn get_coordinates(self, rotation: Rotation) -> [Coords; 4] {
+    pub const fn get_coordinates(self, rotation: Rotation) -> [Coords; 4] {
         let len = self.side_len();
         let color = self.color();
+        let base = self.base_coordinates();
 
-        self.base_coordinates().map(|(x, y)| {
+        let mut res = [(0, 0, color); 4];
+        let mut i = 0;
+        while i < 4 {
+            let (x, y) = base[i];
             let (rotated_x, rotated_y) = match rotation {
                 Rotation::Deg0 => (x, y),
                 Rotation::Deg90 => (len - 1 - y, x),
                 Rotation::Deg180 => (len - 1 - x, len - 1 - y),
                 Rotation::Deg270 => (y, len - 1 - x),
             };
-            (rotated_x, rotated_y, color)
-        })
+            res[i] = (rotated_x, rotated_y, color);
+            i += 1;
+        }
+        res
     }
 }

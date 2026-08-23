@@ -1,6 +1,6 @@
 [package]
 name = "tetrus"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 authors = ["Jose Ignacio Leiva Morales"]
 description = "A fast, cross-platform terminal-based Tetris game built in Rust with Ratatui."

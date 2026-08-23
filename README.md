@@ -10,6 +10,9 @@ A cross-platform terminal based Tetris game (inspired by [tetr.io](https://tetr.
 
 ### Windows (Winget)
 
+> [!NOTE]
+> The Winget package submission is currently in the approval process.
+
 ```powershell
 winget install JoseIgnacioGC.tetrus
 ```

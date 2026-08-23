@@ -5,7 +5,11 @@ Instructions for creating releases, building binary distributions, and publishin
 ## Prerequisites
 
 ```bash
+# 1. Install cargo-release (one-time setup)
 cargo install cargo-release
+
+# 2. Authenticate with crates.io (one-time setup with token from https://crates.io/settings/tokens)
+cargo login <your-token>
 ```
 
 ## Release Process
@@ -26,23 +30,23 @@ git add assets/demo.gif demo.tape
 git commit -m "docs: update demo recording"
 ```
 
-### 2. Version Bump & Tagging
+### 2. Version Bump & Publish
 
 ```bash
-# Release via GitHub Releases (without crates.io publish)
-cargo release patch --no-publish --execute
-cargo release minor --no-publish --execute
-cargo release major --no-publish --execute
-
-# Or if publishing to crates.io (requires one-time `cargo login <token>`):
+# For bug fixes / patches (0.2.x):
 cargo release patch --execute
+
+# For new features (0.x.0):
 cargo release minor --execute
+
+# For major breaking changes (x.0.0):
 cargo release major --execute
 ```
 
 This command automatically:
 - Updates version in `Cargo.toml` and `Cargo.lock`.
-- Creates the release commit (`chore(release): bump version to <version>`).
+- Creates release commit (`chore(release): bump version to <version>`).
+- Publishes new package version to **crates.io**.
 - Creates annotated tag `v<version>`.
 - Pushes commits and tags to GitHub (`git push origin main --tags`).
 
@@ -51,4 +55,4 @@ This command automatically:
 Pushing the `v*` tag triggers [.github/workflows/release.yml](.github/workflows/release.yml):
 - **Builds**: Linux GNU (`.tar.gz`), Linux Musl (`.tar.gz`), Windows MSVC (`.zip`).
 - **Publishes**: GitHub Releases + SHA256 checksums.
-- **Installs**: Available immediately via `cargo binstall tetrus`.
+- **Installs**: Available immediately via `cargo binstall tetrus` or `cargo install tetrus`.

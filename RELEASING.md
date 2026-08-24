@@ -54,5 +54,5 @@ This command automatically:
 
 Pushing the `v*` tag triggers [.github/workflows/release.yml](.github/workflows/release.yml):
 - **Builds**: Linux GNU (`.tar.gz`), Linux Musl (`.tar.gz`), Windows MSVC (`.zip`).
-- **Publishes**: GitHub Releases + SHA256 checksums.
+- **Publishes**: GitHub Releases with attached binary archives.
 - **Installs**: Available immediately via `cargo binstall tetrus` or `cargo install tetrus`.

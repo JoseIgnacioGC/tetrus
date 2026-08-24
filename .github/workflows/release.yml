@@ -8,7 +8,7 @@ on:
       - 'v*'
 
 jobs:
-  build-and-release:
+  build:
     name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -57,8 +57,6 @@ jobs:
           ARCHIVE_NAME="tetrus-${TAG_NAME}-${{ matrix.target }}.tar.gz"
           cd "target/${{ matrix.target }}/release"
           tar -czf "../../../${ARCHIVE_NAME}" tetrus
-          cd ../../..
-          sha256sum "${ARCHIVE_NAME}" > "${ARCHIVE_NAME}.sha256"
         shell: bash
 
       - name: Package artifacts (Windows)
@@ -68,25 +66,41 @@ jobs:
           $ARCHIVE_NAME = "tetrus-${TAG_NAME}-${{ matrix.target }}.zip"
           cd "target/${{ matrix.target }}/release"
           Compress-Archive -Path "tetrus.exe" -DestinationPath "../../../${ARCHIVE_NAME}"
-          cd ../../..
-          (Get-FileHash -Algorithm SHA256 $ARCHIVE_NAME).Hash.ToLower() + "  " + $ARCHIVE_NAME | Out-File -Encoding ascii "${ARCHIVE_NAME}.sha256"
         shell: pwsh
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            tetrus-*.tar.gz
+            tetrus-*.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
 
       - name: Upload artifacts to Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            tetrus-*.tar.gz
-            tetrus-*.tar.gz.sha256
-            tetrus-*.zip
-            tetrus-*.zip.sha256
+            artifacts/tetrus-*.tar.gz
+            artifacts/tetrus-*.zip
           draft: false
           prerelease: false
           generate_release_notes: true
 
 #  winget-publish:
 #    name: Publish to Winget
-#    needs: build-and-release
+#    needs: publish-release
 #    runs-on: windows-latest
 #    steps:
 #      - name: Submit to Windows Package Manager (Winget)
@@ -94,4 +108,3 @@ jobs:
 #        with:
 #          identifier: JoseIgnacioGC.tetrus
 #          token: ${{ secrets.WINGET_TOKEN }}
-

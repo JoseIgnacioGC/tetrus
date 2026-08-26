@@ -5,7 +5,7 @@ mod menu_widget;
 mod metrics_widget;
 mod movement_widget;
 mod next_blocks_widget;
-mod types;
+mod playing_widget;
 mod warning_widget;
 
 #[cfg(debug_assertions)]
@@ -17,17 +17,17 @@ use crate::tui::{
     board_widget::BoardState,
     gameover_widget::{GameoverState, GameoverWidget},
     menu_widget::{MenuState, MenuWidget},
-    types::{ActiveGameMode, GameOverData, GameState, PlayingWidgets},
+    playing_widget::{ActiveGameMode, GameOverData, GameState, PlayingWidgets},
     warning_widget::WarningWidget,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use ratatui::DefaultTerminal;
 use ratatui::{
     macros::{line, vertical},
     style::Stylize,
     text::Line,
     Frame,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use ratatui::DefaultTerminal;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crossterm::event::{poll, read};
@@ -100,8 +100,7 @@ impl<'a> Game<'a> {
                     GameoverState::EnterGame => {
                         match self.active_game_mode {
                             ActiveGameMode::Endless => {
-                                self.game_state =
-                                    GameState::Game(PlayingWidgets::new_endless());
+                                self.game_state = GameState::Game(PlayingWidgets::new_endless());
                             }
                             ActiveGameMode::LearnMoves {
                                 grid,
@@ -118,8 +117,7 @@ impl<'a> Game<'a> {
                         false
                     }
                     GameoverState::EnterMenu => {
-                        self.game_state =
-                            GameState::Menu(MenuWidget::new(self.title.clone()));
+                        self.game_state = GameState::Menu(MenuWidget::new(self.title.clone()));
                         false
                     }
                     GameoverState::Pass => false,

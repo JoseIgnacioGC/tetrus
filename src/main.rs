@@ -1,18 +1,11 @@
-mod blocks;
-mod blocks_manager;
-mod board;
-mod colors;
-mod constants;
-mod scores;
-mod tui;
-mod utils;
-
+#[cfg(not(target_arch = "wasm32"))]
 fn main() {
     ratatui::run(|terminal| {
-        tui::Game::new()
+        tetrus_wasm::tui::Game::new()
             .run(terminal)
             .expect("Error at some point, idk.");
     });
 }
 
-
+#[cfg(target_arch = "wasm32")]
+fn main() {}

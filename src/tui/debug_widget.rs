@@ -4,7 +4,7 @@ use ratatui::{
     macros::{span, text},
     widgets::Widget,
 };
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use crate::{blocks::Rotation, board::Board};
 

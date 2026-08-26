@@ -1,6 +1,6 @@
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crate::utils::event::{KeyCode, KeyEvent};
 use ratatui::{
     buffer::Buffer,
     layout::{Margin, Rect},

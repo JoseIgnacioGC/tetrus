@@ -24,13 +24,19 @@ use ratatui::{
     macros::{line, vertical},
     style::Stylize,
     text::Line,
-    DefaultTerminal, Frame,
+    Frame,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use ratatui::DefaultTerminal;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crossterm::event::{poll, read};
-use std::{io, time::Duration};
+#[cfg(not(target_arch = "wasm32"))]
+use std::io;
 
 use crate::{colors::ORANGE, constants::ROWS};
+#[cfg(not(target_arch = "wasm32"))]
+use web_time::Duration;
 
 pub struct Game<'a> {
     title: Line<'a>,
@@ -63,127 +69,154 @@ impl<'a> Game<'a> {
         }
     }
 
-    fn handle_events(&mut self) -> io::Result<bool> {
-        while poll(Duration::ZERO)? {
-            if let Some(event) = read().map_or(None, |e| e.as_key_press_event()) {
-                match &mut self.game_state {
-                    GameState::Menu(menu_widget) => match menu_widget.handle_key_event(event) {
-                        MenuState::Brake => return Ok(true),
-                        MenuState::EnterGame => {
-                            self.active_game_mode = ActiveGameMode::Endless;
-                            self.game_state = GameState::Game(PlayingWidgets::new_endless());
-                        }
-                        MenuState::EnterGameWithPreset(grid, pieces, gravity) => {
-                            self.active_game_mode = ActiveGameMode::LearnMoves {
+    pub fn handle_key_event(&mut self, event: crate::utils::event::KeyEvent) -> bool {
+        match &mut self.game_state {
+            GameState::Menu(menu_widget) => match menu_widget.handle_key_event(event) {
+                MenuState::Brake => true,
+                MenuState::EnterGame => {
+                    self.active_game_mode = ActiveGameMode::Endless;
+                    self.game_state = GameState::Game(PlayingWidgets::new_endless());
+                    false
+                }
+                MenuState::EnterGameWithPreset(grid, pieces, gravity) => {
+                    self.active_game_mode = ActiveGameMode::LearnMoves {
+                        grid,
+                        starting_pieces: pieces,
+                        gravity,
+                    };
+                    self.game_state =
+                        GameState::Game(PlayingWidgets::new_preset(grid, pieces, gravity));
+                    false
+                }
+                MenuState::Pass => false,
+            },
+            GameState::Game(playing) => match playing.board_widget.handle_key_event(event) {
+                BoardState::Brake => true,
+                _ => false,
+            },
+            GameState::GameOver(gameover_data) => {
+                match gameover_data.gameover_widget.handle_key_event(event) {
+                    GameoverState::Brake => true,
+                    GameoverState::EnterGame => {
+                        match self.active_game_mode {
+                            ActiveGameMode::Endless => {
+                                self.game_state =
+                                    GameState::Game(PlayingWidgets::new_endless());
+                            }
+                            ActiveGameMode::LearnMoves {
                                 grid,
-                                starting_pieces: pieces,
+                                starting_pieces,
                                 gravity,
-                            };
-                            self.game_state =
-                                GameState::Game(PlayingWidgets::new_preset(grid, pieces, gravity));
-                        }
-                        MenuState::Pass => (),
-                    },
-                    GameState::Game(playing) => match playing.board_widget.handle_key_event(event) {
-                        BoardState::Brake => return Ok(true),
-                        _ => (),
-                    },
-                    GameState::GameOver(gameover_data) => {
-                        match gameover_data.gameover_widget.handle_key_event(event) {
-                            GameoverState::Brake => return Ok(true),
-                            GameoverState::EnterGame => match self.active_game_mode {
-                                ActiveGameMode::Endless => {
-                                    self.game_state =
-                                        GameState::Game(PlayingWidgets::new_endless());
-                                }
-                                ActiveGameMode::LearnMoves {
+                            } => {
+                                self.game_state = GameState::Game(PlayingWidgets::new_preset(
                                     grid,
                                     starting_pieces,
                                     gravity,
-                                } => {
-                                    self.game_state = GameState::Game(PlayingWidgets::new_preset(
-                                        grid,
-                                        starting_pieces,
-                                        gravity,
-                                    ));
-                                }
-                            },
-                            GameoverState::EnterMenu => {
-                                self.game_state =
-                                    GameState::Menu(MenuWidget::new(self.title.clone()));
+                                ));
                             }
-                            GameoverState::Pass => (),
                         }
+                        false
                     }
+                    GameoverState::EnterMenu => {
+                        self.game_state =
+                            GameState::Menu(MenuWidget::new(self.title.clone()));
+                        false
+                    }
+                    GameoverState::Pass => false,
+                }
+            }
+        }
+    }
+
+    pub fn update(&mut self) {
+        if let GameState::Game(playing) = &mut self.game_state {
+            if playing.board_widget.update() == BoardState::GameOver {
+                let mut gameover_widget = GameoverWidget::new();
+                match self.active_game_mode {
+                    ActiveGameMode::Endless => {
+                        let score = playing.board_widget.board.stats.score;
+                        let lines = playing.board_widget.board.stats.cleaned_lines;
+                        let level = playing.board_widget.board.stats.level;
+                        gameover_widget.setup_endless(score, lines, level);
+                    }
+                    ActiveGameMode::LearnMoves { .. } => {
+                        gameover_widget.setup_learn_moves();
+                    }
+                }
+
+                let old_state = std::mem::replace(
+                    &mut self.game_state,
+                    GameState::Menu(MenuWidget::new(self.title.clone())),
+                );
+                if let GameState::Game(playing) = old_state {
+                    self.game_state = GameState::GameOver(GameOverData {
+                        playing,
+                        gameover_widget,
+                    });
+                }
+            }
+        }
+    }
+
+    pub fn draw<B: ratatui::backend::Backend>(
+        &mut self,
+        terminal: &mut ratatui::Terminal<B>,
+    ) -> Result<(), B::Error> {
+        terminal.draw(|frame| {
+            match &mut self.game_state {
+                GameState::Menu(menu_widget) => {
+                    Self::render_menu(menu_widget, frame);
+                }
+                GameState::Game(playing) => {
+                    playing.render(
+                        &self.title,
+                        #[cfg(debug_assertions)]
+                        &mut self.debug_widget,
+                        frame,
+                    );
+                }
+                GameState::GameOver(data) => {
+                    data.playing.render(
+                        &self.title,
+                        #[cfg(debug_assertions)]
+                        &mut self.debug_widget,
+                        frame,
+                    );
+                    frame.render_widget(&mut data.gameover_widget, frame.area());
+                }
+            };
+
+            frame.render_widget(&self.warning_widget, frame.area());
+        })?;
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn handle_events(&mut self) -> io::Result<bool> {
+        while poll(Duration::ZERO)? {
+            if let Some(event) = read().map_or(None, |e| e.as_key_press_event()) {
+                if self.handle_key_event(event) {
+                    return Ok(true);
                 }
             }
         }
         Ok(false)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn run(&mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
         loop {
             if self.handle_events()? {
                 break;
             }
 
-            match &mut self.game_state {
-                GameState::Game(playing) => {
-                    if playing.board_widget.update() == BoardState::GameOver {
-                        let mut gameover_widget = GameoverWidget::new();
-                        match self.active_game_mode {
-                            ActiveGameMode::Endless => {
-                                let score = playing.board_widget.board.stats.score;
-                                let lines = playing.board_widget.board.stats.cleaned_lines;
-                                let level = playing.board_widget.board.stats.level;
-                                gameover_widget.setup_endless(score, lines, level);
-                            }
-                            ActiveGameMode::LearnMoves { .. } => {
-                                gameover_widget.setup_learn_moves();
-                            }
-                        }
-
-                        let old_state = std::mem::replace(
-                            &mut self.game_state,
-                            GameState::Menu(MenuWidget::new(self.title.clone())),
-                        );
-                        if let GameState::Game(playing) = old_state {
-                            self.game_state = GameState::GameOver(GameOverData {
-                                playing,
-                                gameover_widget,
-                            });
-                        }
-                    }
-                }
-                _ => std::thread::sleep(Duration::from_millis(16)),
+            self.update();
+            if !matches!(self.game_state, GameState::Game(_)) {
+                std::thread::sleep(Duration::from_millis(16));
             }
 
-            terminal.draw(|frame| {
-                match &mut self.game_state {
-                    GameState::Menu(menu_widget) => {
-                        Self::render_menu(menu_widget, frame);
-                    }
-                    GameState::Game(playing) => {
-                        playing.render(
-                            &self.title,
-                            #[cfg(debug_assertions)]
-                            &mut self.debug_widget,
-                            frame,
-                        );
-                    }
-                    GameState::GameOver(data) => {
-                        data.playing.render(
-                            &self.title,
-                            #[cfg(debug_assertions)]
-                            &mut self.debug_widget,
-                            frame,
-                        );
-                        frame.render_widget(&mut data.gameover_widget, frame.area());
-                    }
-                };
-
-                frame.render_widget(&self.warning_widget, frame.area());
-            })?;
+            self.draw(terminal)
+                .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
         }
 
         ratatui::restore();

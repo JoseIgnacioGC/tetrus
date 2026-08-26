@@ -7,14 +7,14 @@ use crate::{
     },
     utils::timer::Timer,
 };
-use crossterm::event::KeyCode;
+use crate::utils::event::KeyCode;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
     style::{Color, Style},
     widgets::Widget,
 };
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 pub type Coords = (u16, u16, Color);
 pub type Grid = [[Option<Color>; COLUMNS as usize]; ROWS as usize];

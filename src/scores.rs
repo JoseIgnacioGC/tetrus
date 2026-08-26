@@ -1,6 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{collections::HashMap, fmt, io};
-#[cfg(not(feature = "vhs"))]
+#[cfg(all(not(feature = "vhs"), not(target_arch = "wasm32")))]
 use std::{env, fs, path::Path, path::PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,8 +110,10 @@ pub struct HighScores {
 impl HighScores {
     pub const TOP_LIMIT: usize = 5;
 
-    #[cfg(not(feature = "vhs"))]
+    #[cfg(all(not(feature = "vhs"), not(target_arch = "wasm32")))]
     pub fn storage_path() -> PathBuf {
+        // TODO: Use the compile target instead
+        // TODO: Set constants at the top of the file
         if let Ok(appdata) = env::var("APPDATA") {
             Path::new(&appdata).join("tetrus").join("scores.json")
         } else if let Ok(xdg_data) = env::var("XDG_DATA_HOME") {
@@ -127,7 +129,7 @@ impl HighScores {
         }
     }
 
-    #[cfg(not(feature = "vhs"))]
+    #[cfg(all(not(feature = "vhs"), not(target_arch = "wasm32")))]
     pub fn load() -> Self {
         let path = Self::storage_path();
         if let Ok(content) = fs::read_to_string(&path) {
@@ -135,6 +137,18 @@ impl HighScores {
         } else {
             Self::default()
         }
+    }
+
+    #[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
+    pub fn load() -> Self {
+        if let Some(window) = web_sys::window() {
+            if let Ok(Some(storage)) = window.local_storage() {
+                if let Ok(Some(content)) = storage.get_item("scores_json") {
+                    return serde_json::from_str(&content).unwrap_or_default();
+                }
+            }
+        }
+        Self::default()
     }
 
     #[cfg(feature = "vhs")]
@@ -177,7 +191,7 @@ impl HighScores {
         Self { modes }
     }
 
-    #[cfg(not(feature = "vhs"))]
+    #[cfg(all(not(feature = "vhs"), not(target_arch = "wasm32")))]
     pub fn save(&self) -> io::Result<()> {
         let path = Self::storage_path();
         if let Some(parent) = path.parent() {
@@ -186,6 +200,18 @@ impl HighScores {
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         fs::write(path, json)
+    }
+
+    #[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
+    pub fn save(&self) -> io::Result<()> {
+        if let Ok(json) = serde_json::to_string_pretty(self) {
+            if let Some(window) = web_sys::window() {
+                if let Ok(Some(storage)) = window.local_storage() {
+                    let _ = storage.set_item("scores_json", &json);
+                }
+            }
+        }
+        Ok(())
     }
 
     #[cfg(feature = "vhs")]

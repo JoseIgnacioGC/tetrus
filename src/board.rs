@@ -1,11 +1,12 @@
 pub mod presets;
 
+use crate::modes::GameMode;
 use crate::utils::wasm_event::KeyCode;
 use crate::{
     blocks::{Block, Rotation},
     blocks_manager::BlocksManager,
     constants::{
-        COLUMNS, COMBO_NOTIFICATION_DURATION, GOAL_MULTIPLIER, LOCK_DELAY_FRAMES_DURATION,
+        COLUMNS, COMBO_NOTIFICATION_DURATION, LOCK_DELAY_FRAMES_DURATION,
         MAX_DELAY_FRAMES_LOCK_RESETS, MAX_FALL_SPEED_LEVEL, ROWS,
     },
     utils::timer::Timer,
@@ -80,11 +81,13 @@ pub struct GameStats {
     pub level: usize,
     pub fall_speed: Duration,
     pub b2b_count: usize,
+    pub blocks_placed: usize,
 }
 
 #[derive(Default)]
 pub struct Board {
     pub play_state: PlayState,
+    pub mode: GameMode,
     pub stats: GameStats,
     pub timer: Timer,
     pub active_piece: Option<ActivePiece>,
@@ -99,6 +102,7 @@ pub struct Board {
 impl Board {
     pub fn new() -> Self {
         Self {
+            mode: GameMode::Endless,
             stats: GameStats {
                 level: 1,
                 ..Default::default()
@@ -111,17 +115,25 @@ impl Board {
         }
     }
 
-    pub fn new_game(&mut self) {
+    pub fn new_game_with_mode(&mut self, mode: GameMode) {
+        self.mode = mode;
         self.play_state = PlayState::Playing;
         self.stats = GameStats {
-            level: 1,
+            level: mode.initial_gravity(),
             fall_speed: Duration::ZERO,
             score: 0,
             cleaned_lines: 0,
             b2b_count: 0,
+            blocks_placed: 0,
         };
 
-        self.board.iter_mut().for_each(|row| row.fill(None));
+        if let Some(grid) = mode.initial_grid() {
+            self.board = grid;
+        } else {
+            self.board.iter_mut().for_each(|row| row.fill(None));
+        }
+
+        self.update_fall_speed();
         self.active_piece = None;
         self.hold_state = HoldState {
             block: None,
@@ -135,16 +147,12 @@ impl Board {
         self.timer.start();
     }
 
-    pub fn new_with_grid(&mut self, grid: Grid) {
-        self.new_game();
-        self.board = grid;
+    pub fn new_game(&mut self) {
+        self.new_game_with_mode(GameMode::Endless);
     }
 
-    pub fn new_with_grid_and_gravity(&mut self, grid: Grid, gravity: usize) {
-        self.new_game();
-        self.board = grid;
-        self.stats.level = gravity;
-        self.update_fall_speed();
+    pub fn is_completed(&self) -> bool {
+        self.mode.is_completed(&self.stats, self.timer.elapsed())
     }
 
     pub fn is_paused(&self) -> bool {
@@ -261,7 +269,7 @@ impl Board {
         self.hold_state.can_hold = true;
         self.lock_delay = LockDelay::default();
 
-        self.update_metrics();
+        self.update_fall_speed();
 
         true
     }
@@ -361,6 +369,7 @@ impl Board {
             }
         }
         self.active_piece = None;
+        self.stats.blocks_placed += 1;
         self.lock_delay = LockDelay::default();
         self.clear_lines(is_t_spin);
     }
@@ -550,6 +559,11 @@ impl Board {
 
         self.stats.score += base_score * self.stats.level;
         self.stats.cleaned_lines += cleared;
+
+        if cleared > 0 {
+            self.mode.on_lines_cleared(&mut self.stats, cleared);
+            self.update_fall_speed();
+        }
     }
 
     pub fn last_movement(&self) -> Option<(&'static str, usize, Duration)> {
@@ -576,17 +590,6 @@ impl Board {
         None
     }
 
-    fn update_level(&mut self) {
-        if self.stats.level == 0 {
-            return;
-        }
-
-        let curr_goal = self.stats.level * GOAL_MULTIPLIER;
-        if self.stats.cleaned_lines >= curr_goal {
-            self.stats.level += 1;
-        }
-    }
-
     fn update_fall_speed(&mut self) {
         if self.stats.level == 0 {
             self.stats.fall_speed = Duration::ZERO;
@@ -600,11 +603,6 @@ impl Board {
         self.stats.fall_speed = Duration::from_secs_f32(
             (0.8 - ((self.stats.level as f32 - 1.0) * 0.007)).powf(self.stats.level as f32 - 1.0),
         )
-    }
-
-    fn update_metrics(&mut self) {
-        self.update_level();
-        self.update_fall_speed();
     }
 }
 

@@ -14,6 +14,7 @@ use storage::fs as storage_backend;
 #[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
 use storage::web as storage_backend;
 
+use crate::modes::LeaderboardType;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, io};
 
@@ -33,35 +34,98 @@ impl HighScores {
         storage_backend::save(self)
     }
 
-    pub fn check_qualification(&self, mode: &str, score: usize) -> Option<usize> {
-        if score == 0 {
-            return None;
-        }
-
+    pub fn check_qualification(
+        &self,
+        mode: &str,
+        leaderboard_type: LeaderboardType,
+        score: usize,
+        duration_millis: u64,
+    ) -> Option<usize> {
         let entries = self.modes.get(mode);
-        match entries {
-            None => Some(1),
-            Some(list) => {
-                if list.is_empty() {
-                    Some(1)
-                } else if list.len() < Self::TOP_LIMIT {
-                    let rank = list.iter().filter(|e| e.score > score).count() + 1;
-                    Some(rank)
-                } else if score > list.last().map(|e| e.score).unwrap_or(0) {
-                    let rank = list.iter().filter(|e| e.score > score).count() + 1;
-                    Some(rank)
-                } else {
-                    None
+        match leaderboard_type {
+            LeaderboardType::HighestScore => {
+                if score == 0 {
+                    return None;
+                }
+                match entries {
+                    None => Some(1),
+                    Some(list) => {
+                        if list.is_empty() {
+                            Some(1)
+                        } else if list.len() < Self::TOP_LIMIT {
+                            let rank = list.iter().filter(|e| e.score > score).count() + 1;
+                            Some(rank)
+                        } else if score > list.last().map(|e| e.score).unwrap_or(0) {
+                            let rank = list.iter().filter(|e| e.score > score).count() + 1;
+                            Some(rank)
+                        } else {
+                            None
+                        }
+                    }
+                }
+            }
+            LeaderboardType::LowestTime => {
+                if duration_millis == 0 {
+                    return None;
+                }
+                match entries {
+                    None => Some(1),
+                    Some(list) => {
+                        if list.is_empty() {
+                            Some(1)
+                        } else if list.len() < Self::TOP_LIMIT {
+                            let rank = list
+                                .iter()
+                                .filter(|e| {
+                                    e.duration_millis > 0 && e.duration_millis < duration_millis
+                                })
+                                .count()
+                                + 1;
+                            Some(rank)
+                        } else if let Some(last) = list.last() {
+                            if last.duration_millis == 0 || duration_millis < last.duration_millis {
+                                let rank = list
+                                    .iter()
+                                    .filter(|e| {
+                                        e.duration_millis > 0 && e.duration_millis < duration_millis
+                                    })
+                                    .count()
+                                    + 1;
+                                Some(rank)
+                            } else {
+                                None
+                            }
+                        } else {
+                            Some(1)
+                        }
+                    }
                 }
             }
         }
     }
 
-    pub fn insert(&mut self, mode: &str, entry: ScoreEntry) -> usize {
+    pub fn insert(
+        &mut self,
+        mode: &str,
+        leaderboard_type: LeaderboardType,
+        entry: ScoreEntry,
+    ) -> usize {
         let entries = self.modes.entry(mode.to_string()).or_default();
         let target_entry = entry.clone();
         entries.push(entry);
-        entries.sort_by(|a, b| b.score.cmp(&a.score));
+        match leaderboard_type {
+            LeaderboardType::HighestScore => {
+                entries.sort_by(|a, b| b.score.cmp(&a.score));
+            }
+            LeaderboardType::LowestTime => {
+                entries.sort_by(|a, b| match (a.duration_millis, b.duration_millis) {
+                    (0, 0) => std::cmp::Ordering::Equal,
+                    (0, _) => std::cmp::Ordering::Greater,
+                    (_, 0) => std::cmp::Ordering::Less,
+                    (a_time, b_time) => a_time.cmp(&b_time),
+                });
+            }
+        }
 
         let rank = entries
             .iter()

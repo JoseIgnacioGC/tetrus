@@ -1,3 +1,4 @@
+use crate::modes::GameMode;
 use crate::utils::wasm_event::{KeyCode, KeyEvent};
 use ratatui::{
     buffer::Buffer,
@@ -13,8 +14,7 @@ use strum::{EnumCount, IntoStaticStr, VariantArray};
 pub enum MenuState {
     #[default]
     Pass,
-    EnterGame,
-    EnterGameWithPreset(crate::board::Grid, &'static [crate::blocks::Block], usize),
+    EnterGame(GameMode),
     Brake,
 }
 
@@ -29,6 +29,8 @@ pub enum MenuScreen {
 pub enum MainMenuOption {
     #[strum(serialize = "endless")]
     Endless,
+    #[strum(serialize = "40 lines")]
+    Sprint40,
     #[strum(serialize = "learn moves")]
     LearnMoves,
     #[strum(serialize = "quit")]
@@ -112,7 +114,8 @@ impl<'a> MenuWidget<'a> {
                     }
                     KeyCode::Enter | KeyCode::Char(' ') => {
                         match MainMenuOption::VARIANTS[self.option_index] {
-                            MainMenuOption::Endless => MenuState::EnterGame,
+                            MainMenuOption::Endless => MenuState::EnterGame(GameMode::Endless),
+                            MainMenuOption::Sprint40 => MenuState::EnterGame(GameMode::Sprint40),
                             MainMenuOption::LearnMoves => {
                                 self.screen = MenuScreen::LearnMoves;
                                 self.learn_moves_index = 1;
@@ -163,11 +166,11 @@ impl<'a> MenuWidget<'a> {
                             MenuState::Pass
                         } else if self.learn_moves_index <= LearnMovePreset::COUNT {
                             let preset = &LearnMovePreset::VARIANTS[self.learn_moves_index - 1];
-                            MenuState::EnterGameWithPreset(
-                                preset.create_grid(),
-                                preset.pieces(),
-                                self.gravity,
-                            )
+                            MenuState::EnterGame(GameMode::LearnMoves {
+                                grid: preset.create_grid(),
+                                starting_pieces: preset.pieces(),
+                                gravity: self.gravity,
+                            })
                         } else {
                             self.screen = MenuScreen::Main;
                             MenuState::Pass

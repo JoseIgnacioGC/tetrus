@@ -1,6 +1,6 @@
 use crate::{
     board::Board,
-    constants::GOAL_MULTIPLIER,
+    modes::GameMode,
     utils::integer_format::{to_superscript, to_superscript_with_separator},
 };
 use ratatui::{
@@ -12,20 +12,26 @@ use ratatui::{
 use std::{fmt::Write, time::Duration};
 
 pub struct MetricsWidget {
+    mode: GameMode,
     time: String,
     level: usize,
     cleaned_lines: usize,
     score: usize,
+    blocks_placed: usize,
+    target_goal: Option<usize>,
 }
 const MAX_INSTANT_STR_CAPACITY: usize = 9;
 
 impl MetricsWidget {
     pub fn new() -> Self {
         Self {
+            mode: GameMode::Endless,
             time: String::with_capacity(MAX_INSTANT_STR_CAPACITY),
             level: 1,
             cleaned_lines: 0,
             score: 0,
+            blocks_placed: 0,
+            target_goal: None,
         }
     }
 
@@ -46,30 +52,66 @@ impl MetricsWidget {
     }
 
     pub fn copy_metrics(&mut self, board: &Board) {
+        self.mode = board.mode;
         self.format_instant(&board.timer.elapsed());
         self.level = board.stats.level;
         self.cleaned_lines = board.stats.cleaned_lines;
         self.score = board.stats.score;
+        self.blocks_placed = board.stats.blocks_placed;
+        self.target_goal = board.mode.target_goal(&board.stats);
     }
 }
 
 impl Widget for &MetricsWidget {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        text![
-            "lv",
-            to_superscript(self.level),
-            "score",
-            to_superscript_with_separator(self.score),
-            "lines",
-            line![span!(
-                "{}⁄{}",
-                to_superscript(self.cleaned_lines),
-                to_superscript(self.level * GOAL_MULTIPLIER)
-            )],
-            "time",
-            self.time.as_str(),
-        ]
-        .right_aligned()
-        .render(area, buf);
+        match self.mode {
+            GameMode::Sprint40 => {
+                text![
+                    "blocks",
+                    to_superscript(self.blocks_placed),
+                    "lines",
+                    line![span!(
+                        "{}⁄{}",
+                        to_superscript(self.cleaned_lines),
+                        to_superscript(40)
+                    )],
+                    "time",
+                    self.time.as_str(),
+                ]
+                .right_aligned()
+                .render(area, buf);
+            }
+            GameMode::Endless => {
+                let goal = self.target_goal.unwrap_or(self.level * 5);
+                text![
+                    "lv",
+                    to_superscript(self.level),
+                    "score",
+                    to_superscript_with_separator(self.score),
+                    "lines",
+                    line![span!(
+                        "{}⁄{}",
+                        to_superscript(self.cleaned_lines),
+                        to_superscript(goal)
+                    )],
+                    "time",
+                    self.time.as_str(),
+                ]
+                .right_aligned()
+                .render(area, buf);
+            }
+            GameMode::LearnMoves { .. } => {
+                text![
+                    "gravity",
+                    to_superscript(self.level),
+                    "lines",
+                    to_superscript(self.cleaned_lines),
+                    "time",
+                    self.time.as_str(),
+                ]
+                .right_aligned()
+                .render(area, buf);
+            }
+        }
     }
 }

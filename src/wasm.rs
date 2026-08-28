@@ -3,6 +3,7 @@ pub mod blocks_manager;
 pub mod board;
 pub mod colors;
 pub mod constants;
+pub mod modes;
 pub mod scores;
 pub mod tui;
 pub mod utils;

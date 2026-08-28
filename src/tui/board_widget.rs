@@ -1,5 +1,6 @@
 use web_time::{Duration, Instant};
 
+use crate::modes::{GameEndReason, GameMode};
 use crate::utils::wasm_event::{KeyCode, KeyEvent};
 use ratatui::{
     buffer::Buffer,
@@ -15,7 +16,7 @@ pub enum BoardState {
     #[default]
     Pass,
     Brake,
-    GameOver,
+    GameOver(GameEndReason),
     Paused,
 }
 
@@ -47,24 +48,18 @@ impl BoardWidget {
         }
     }
 
-    pub fn new_game(&mut self) {
-        self.board.new_game();
+    pub fn new_game_with_mode(&mut self, mode: GameMode) {
+        self.board.new_game_with_mode(mode);
         self.last_tick = Instant::now();
         self.acc_time = Duration::ZERO;
         self.blocks_manager.reset();
+        if let Some(starting_pieces) = mode.starting_pieces() {
+            self.blocks_manager.set_next_blocks_slice(starting_pieces);
+        }
     }
 
-    pub fn new_game_with_preset(
-        &mut self,
-        grid: crate::board::Grid,
-        starting_pieces: &[crate::blocks::Block],
-        gravity: usize,
-    ) {
-        self.board.new_with_grid_and_gravity(grid, gravity);
-        self.last_tick = Instant::now();
-        self.acc_time = Duration::ZERO;
-        self.blocks_manager.reset();
-        self.blocks_manager.set_next_blocks_slice(starting_pieces);
+    pub fn new_game(&mut self) {
+        self.new_game_with_mode(GameMode::Endless);
     }
 
     pub fn handle_key_event(&mut self, event: KeyEvent) -> BoardState {
@@ -90,7 +85,12 @@ impl BoardWidget {
                 } else {
                     let _ = self.board.move_block_down_or_set();
                 }
-                BoardState::Pass
+                if self.board.is_completed() {
+                    self.board.timer.pause();
+                    BoardState::GameOver(GameEndReason::Victory)
+                } else {
+                    BoardState::Pass
+                }
             }
             KeyCode::Up
             | KeyCode::Char('z')
@@ -106,7 +106,12 @@ impl BoardWidget {
                 while self.board.move_block_down() {}
                 self.board.lock_current_block();
                 self.acc_time = Duration::ZERO;
-                BoardState::Pass
+                if self.board.is_completed() {
+                    self.board.timer.pause();
+                    BoardState::GameOver(GameEndReason::Victory)
+                } else {
+                    BoardState::Pass
+                }
             }
             KeyCode::Char('c') | KeyCode::Char('C') => {
                 let _ = self.board.hold_block(&mut self.blocks_manager);
@@ -135,13 +140,18 @@ impl BoardWidget {
             return BoardState::Paused;
         }
 
+        if self.board.is_completed() {
+            self.board.timer.pause();
+            return BoardState::GameOver(GameEndReason::Victory);
+        }
+
         self.acc_time += delta_time;
 
         if !self.board.is_block_falling() {
             let block = self.blocks_manager.get_next_block();
             if !self.board.spawn_next_block(&block) {
                 self.board.timer.pause();
-                return BoardState::GameOver;
+                return BoardState::GameOver(GameEndReason::TopOut);
             };
         }
 
@@ -149,11 +159,20 @@ impl BoardWidget {
             while self.acc_time >= self.board.stats.fall_speed {
                 self.acc_time -= self.board.stats.fall_speed;
                 let _ = self.board.move_block_down_or_set();
+                if self.board.is_completed() {
+                    self.board.timer.pause();
+                    return BoardState::GameOver(GameEndReason::Victory);
+                }
             }
         }
 
         if self.board.stats.level > 0 {
             self.board.check_lock_delay();
+        }
+
+        if self.board.is_completed() {
+            self.board.timer.pause();
+            return BoardState::GameOver(GameEndReason::Victory);
         }
 
         let elapsed = current_time.elapsed();

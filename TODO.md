@@ -31,9 +31,9 @@
 
 ### Game Modes
 
-- [ ] Improve board.rs abstraction, game loop logic should be its own struct. Each game mode (widget) should manage the same game stats in different ways.
+- [x] Improve board.rs abstraction, game loop logic should be its own struct. Each game mode (widget) should manage the same game stats in different ways.
 - [x] Endless
-- [ ] 40 Lines
+- [x] 40 Lines
 - [ ] Blitz
 
 ### Architecture

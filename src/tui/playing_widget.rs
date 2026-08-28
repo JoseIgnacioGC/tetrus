@@ -1,3 +1,4 @@
+use crate::modes::GameMode;
 use crate::tui::{
     board_widget::BoardWidget,
     debug_widget::DebugWidget,
@@ -14,21 +15,7 @@ use ratatui::{
     Frame,
 };
 
-use crate::{
-    blocks::Block,
-    board::Grid,
-    constants::{COLUMNS, ROWS},
-};
-
-#[derive(Clone, Copy)]
-pub enum ActiveGameMode {
-    Endless,
-    LearnMoves {
-        grid: Grid,
-        starting_pieces: &'static [Block],
-        gravity: usize,
-    },
-}
+use crate::constants::{COLUMNS, ROWS};
 
 pub struct PlayingWidgets {
     pub board_widget: BoardWidget,
@@ -40,22 +27,9 @@ pub struct PlayingWidgets {
 }
 
 impl PlayingWidgets {
-    pub fn new_endless() -> Self {
+    pub fn new_with_mode(mode: GameMode) -> Self {
         let mut board_widget = BoardWidget::new();
-        board_widget.new_game();
-        Self {
-            board_widget,
-            metrics_widget: MetricsWidget::new(),
-            movement_widget: MovementWidget::new(),
-            held_block_widget: HeldBlockWidget::new(),
-            next_blocks_widget: NextBlocksWidget::new(),
-            debug_widget: DebugWidget::new(),
-        }
-    }
-
-    pub fn new_preset(grid: Grid, pieces: &'static [Block], gravity: usize) -> Self {
-        let mut board_widget = BoardWidget::new();
-        board_widget.new_game_with_preset(grid, pieces, gravity);
+        board_widget.new_game_with_mode(mode);
         Self {
             board_widget,
             metrics_widget: MetricsWidget::new(),

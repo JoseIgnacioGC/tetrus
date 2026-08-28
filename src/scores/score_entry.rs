@@ -7,4 +7,8 @@ pub struct ScoreEntry {
     pub score: usize,
     pub lines: usize,
     pub level: usize,
+    #[serde(default)]
+    pub duration_millis: u64,
+    #[serde(default)]
+    pub blocks_placed: usize,
 }

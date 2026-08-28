@@ -9,11 +9,12 @@ mod next_blocks_widget;
 mod playing_widget;
 mod warning_widget;
 
+use crate::modes::GameMode;
 use crate::tui::{
     board_widget::BoardState,
     gameover_widget::{GameoverState, GameoverWidget},
     menu_widget::{MenuState, MenuWidget},
-    playing_widget::{ActiveGameMode, GameOverData, GameState, PlayingWidgets},
+    playing_widget::{GameOverData, GameState, PlayingWidgets},
     warning_widget::WarningWidget,
 };
 #[cfg(not(target_arch = "wasm32"))]
@@ -37,7 +38,7 @@ use web_time::Duration;
 pub struct Game<'a> {
     title: Line<'a>,
     game_state: GameState<'a>,
-    active_game_mode: ActiveGameMode,
+    active_game_mode: GameMode,
     warning_widget: WarningWidget,
 }
 
@@ -56,7 +57,7 @@ impl<'a> Game<'a> {
         Self {
             title: title.clone(),
             game_state: GameState::Menu(MenuWidget::new(title)),
-            active_game_mode: ActiveGameMode::Endless,
+            active_game_mode: GameMode::Endless,
             warning_widget: WarningWidget::new(),
         }
     }
@@ -65,19 +66,9 @@ impl<'a> Game<'a> {
         match &mut self.game_state {
             GameState::Menu(menu_widget) => match menu_widget.handle_key_event(event) {
                 MenuState::Brake => true,
-                MenuState::EnterGame => {
-                    self.active_game_mode = ActiveGameMode::Endless;
-                    self.game_state = GameState::Game(PlayingWidgets::new_endless());
-                    false
-                }
-                MenuState::EnterGameWithPreset(grid, pieces, gravity) => {
-                    self.active_game_mode = ActiveGameMode::LearnMoves {
-                        grid,
-                        starting_pieces: pieces,
-                        gravity,
-                    };
-                    self.game_state =
-                        GameState::Game(PlayingWidgets::new_preset(grid, pieces, gravity));
+                MenuState::EnterGame(mode) => {
+                    self.active_game_mode = mode;
+                    self.game_state = GameState::Game(PlayingWidgets::new_with_mode(mode));
                     false
                 }
                 MenuState::Pass => false,
@@ -90,22 +81,8 @@ impl<'a> Game<'a> {
                 match gameover_data.gameover_widget.handle_key_event(event) {
                     GameoverState::Brake => true,
                     GameoverState::EnterGame => {
-                        match self.active_game_mode {
-                            ActiveGameMode::Endless => {
-                                self.game_state = GameState::Game(PlayingWidgets::new_endless());
-                            }
-                            ActiveGameMode::LearnMoves {
-                                grid,
-                                starting_pieces,
-                                gravity,
-                            } => {
-                                self.game_state = GameState::Game(PlayingWidgets::new_preset(
-                                    grid,
-                                    starting_pieces,
-                                    gravity,
-                                ));
-                            }
-                        }
+                        self.game_state =
+                            GameState::Game(PlayingWidgets::new_with_mode(self.active_game_mode));
                         false
                     }
                     GameoverState::EnterMenu => {
@@ -120,19 +97,22 @@ impl<'a> Game<'a> {
 
     pub fn update(&mut self) {
         if let GameState::Game(playing) = &mut self.game_state {
-            if playing.board_widget.update() == BoardState::GameOver {
+            if let BoardState::GameOver(reason) = playing.board_widget.update() {
                 let mut gameover_widget = GameoverWidget::new();
-                match self.active_game_mode {
-                    ActiveGameMode::Endless => {
-                        let score = playing.board_widget.board.stats.score;
-                        let lines = playing.board_widget.board.stats.cleaned_lines;
-                        let level = playing.board_widget.board.stats.level;
-                        gameover_widget.setup_endless(score, lines, level);
-                    }
-                    ActiveGameMode::LearnMoves { .. } => {
-                        gameover_widget.setup_learn_moves();
-                    }
-                }
+                let score = playing.board_widget.board.stats.score;
+                let lines = playing.board_widget.board.stats.cleaned_lines;
+                let level = playing.board_widget.board.stats.level;
+                let duration = playing.board_widget.board.timer.elapsed();
+                let blocks_placed = playing.board_widget.board.stats.blocks_placed;
+                gameover_widget.setup(
+                    self.active_game_mode,
+                    reason,
+                    score,
+                    lines,
+                    level,
+                    duration,
+                    blocks_placed,
+                );
 
                 let old_state = std::mem::replace(
                     &mut self.game_state,

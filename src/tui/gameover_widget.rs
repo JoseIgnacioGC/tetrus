@@ -1,3 +1,4 @@
+use crate::modes::{GameEndReason, GameMode, LeaderboardType};
 use crate::utils::wasm_event::{KeyCode, KeyEvent};
 use ratatui::{
     buffer::Buffer,
@@ -7,6 +8,7 @@ use ratatui::{
     text::{Line, Text},
     widgets::{Block, Clear, Widget},
 };
+use std::time::Duration;
 use strum::{EnumCount, IntoStaticStr, VariantArray};
 use web_time::Instant;
 
@@ -51,21 +53,18 @@ pub enum GameoverStage {
     Menu,
 }
 
-#[derive(PartialEq, Eq)]
-pub enum GameoverMode {
-    Endless,
-    LearnMoves,
-}
-
 pub struct GameoverWidget {
     option_index: usize,
     stage: GameoverStage,
-    mode: GameoverMode,
+    mode: GameMode,
+    reason: GameEndReason,
     high_scores: HighScores,
     game_mode_name: String,
     current_score: usize,
     current_lines: usize,
     current_level: usize,
+    current_duration: Duration,
+    current_blocks_placed: usize,
     qualified_rank: Option<usize>,
     highlighted_rank: Option<usize>,
     initials: Initials,
@@ -77,12 +76,15 @@ impl GameoverWidget {
         Self {
             option_index: 0,
             stage: GameoverStage::Menu,
-            mode: GameoverMode::Endless,
+            mode: GameMode::Endless,
+            reason: GameEndReason::TopOut,
             high_scores: HighScores::default(),
             game_mode_name: "endless".to_string(),
             current_score: 0,
             current_lines: 0,
             current_level: 0,
+            current_duration: Duration::ZERO,
+            current_blocks_placed: 0,
             qualified_rank: None,
             highlighted_rank: None,
             initials: Initials::new(),
@@ -90,17 +92,43 @@ impl GameoverWidget {
         }
     }
 
-    pub fn setup_endless(&mut self, score: usize, lines: usize, level: usize) {
-        self.mode = GameoverMode::Endless;
-        self.game_mode_name = "endless".to_string();
+    pub fn setup(
+        &mut self,
+        mode: GameMode,
+        reason: GameEndReason,
+        score: usize,
+        lines: usize,
+        level: usize,
+        duration: Duration,
+        blocks_placed: usize,
+    ) {
+        self.mode = mode;
+        self.reason = reason;
+        self.game_mode_name = mode.mode_name().to_string();
         self.current_score = score;
         self.current_lines = lines;
         self.current_level = level;
+        self.current_duration = duration;
+        self.current_blocks_placed = blocks_placed;
         self.option_index = 0;
         self.initials = Initials::new();
         self.high_scores = HighScores::load();
-        self.qualified_rank = self.high_scores.check_qualification("endless", score);
         self.opened_at = Instant::now();
+
+        if let Some(lb_type) = mode.leaderboard_type() {
+            if matches!(mode, GameMode::Sprint40) && reason != GameEndReason::Victory {
+                self.qualified_rank = None;
+            } else {
+                self.qualified_rank = self.high_scores.check_qualification(
+                    &self.game_mode_name,
+                    lb_type,
+                    score,
+                    duration.as_millis() as u64,
+                );
+            }
+        } else {
+            self.qualified_rank = None;
+        }
 
         if self.qualified_rank.is_some() {
             self.stage = GameoverStage::EnteringInitials;
@@ -109,15 +137,6 @@ impl GameoverWidget {
             self.stage = GameoverStage::Menu;
             self.highlighted_rank = None;
         }
-    }
-
-    pub fn setup_learn_moves(&mut self) {
-        self.mode = GameoverMode::LearnMoves;
-        self.option_index = 0;
-        self.stage = GameoverStage::Menu;
-        self.qualified_rank = None;
-        self.highlighted_rank = None;
-        self.opened_at = Instant::now();
     }
 
     pub fn handle_key_event(&mut self, event: KeyEvent) -> GameoverState {
@@ -133,13 +152,20 @@ impl GameoverWidget {
                 }
                 KeyCode::Enter => {
                     if !self.initials.is_empty() {
+                        let lb_type = self
+                            .mode
+                            .leaderboard_type()
+                            .unwrap_or(LeaderboardType::HighestScore);
                         let rank = self.high_scores.insert(
                             &self.game_mode_name,
+                            lb_type,
                             ScoreEntry {
                                 initials: self.initials,
                                 score: self.current_score,
                                 lines: self.current_lines,
                                 level: self.current_level,
+                                duration_millis: self.current_duration.as_millis() as u64,
+                                blocks_placed: self.current_blocks_placed,
                             },
                         );
                         self.highlighted_rank = Some(rank);
@@ -189,6 +215,13 @@ impl GameoverWidget {
         }
         result
     }
+
+    fn format_duration(millis: u64) -> String {
+        let minutes = (millis / 60_000) % 60;
+        let seconds = (millis / 1_000) % 60;
+        let ms = millis % 1_000;
+        format!("{:02}:{:02}.{:03}", minutes, seconds, ms)
+    }
 }
 
 impl Widget for &mut GameoverWidget {
@@ -202,34 +235,77 @@ impl Widget for &mut GameoverWidget {
 
         let mut lines = Vec::new();
 
-        lines.push(Line::from("GAME OVER".red().bold()).centered());
+        if self.reason == GameEndReason::Victory {
+            lines.push(Line::from("COMPLETED!".green().bold()).centered());
+        } else {
+            lines.push(Line::from("GAME OVER".red().bold()).centered());
+        }
         lines.push(Line::raw(""));
 
-        if self.mode == GameoverMode::Endless {
-            lines.push(
-                Line::from(vec![
-                    span!("SCORE:  ").bold(),
-                    span!("{:>10}", GameoverWidget::format_number(self.current_score))
-                        .yellow()
+        match self.mode {
+            GameMode::Endless => {
+                lines.push(
+                    Line::from(vec![
+                        span!("SCORE:  ").bold(),
+                        span!("{:>10}", GameoverWidget::format_number(self.current_score))
+                            .yellow()
+                            .bold(),
+                    ])
+                    .centered(),
+                );
+                lines.push(
+                    Line::from(vec![
+                        span!("LINES:  ").bold(),
+                        span!("{:>10}", GameoverWidget::format_number(self.current_lines)).cyan(),
+                    ])
+                    .centered(),
+                );
+                lines.push(
+                    Line::from(vec![
+                        span!("LEVEL:  ").bold(),
+                        span!("{:>10}", GameoverWidget::format_number(self.current_level))
+                            .magenta(),
+                    ])
+                    .centered(),
+                );
+                lines.push(Line::raw(""));
+            }
+            GameMode::Sprint40 => {
+                lines.push(
+                    Line::from(vec![
+                        span!("BLOCKS: ").bold(),
+                        span!(
+                            "{:>10}",
+                            GameoverWidget::format_number(self.current_blocks_placed)
+                        )
+                        .yellow(),
+                    ])
+                    .centered(),
+                );
+                lines.push(
+                    Line::from(vec![
+                        span!("LINES:  ").bold(),
+                        span!("{:>10}", format!("{}⁄40", self.current_lines)).cyan(),
+                    ])
+                    .centered(),
+                );
+                lines.push(
+                    Line::from(vec![
+                        span!("TIME:   ").bold(),
+                        span!(
+                            "{:>10}",
+                            GameoverWidget::format_duration(
+                                self.current_duration.as_millis() as u64
+                            )
+                        )
+                        .green()
                         .bold(),
-                ])
-                .centered(),
-            );
-            lines.push(
-                Line::from(vec![
-                    span!("LINES:  ").bold(),
-                    span!("{:>10}", GameoverWidget::format_number(self.current_lines)).cyan(),
-                ])
-                .centered(),
-            );
-            lines.push(
-                Line::from(vec![
-                    span!("LEVEL:  ").bold(),
-                    span!("{:>10}", GameoverWidget::format_number(self.current_level)).magenta(),
-                ])
-                .centered(),
-            );
-            lines.push(Line::raw(""));
+                    ])
+                    .centered(),
+                );
+                lines.push(Line::raw(""));
+            }
+            GameMode::LearnMoves { .. } => {}
         }
 
         if self.stage == GameoverStage::EnteringInitials {
@@ -253,9 +329,10 @@ impl Widget for &mut GameoverWidget {
             lines.push(Line::from(initials_spans).centered());
             lines.push(Line::raw(""));
             lines.push(Line::from("[Enter] submit".dim()).centered());
-        } else if self.mode == GameoverMode::Endless {
+        } else if self.mode.leaderboard_type().is_some() {
             lines.push(Line::from("LEADERBOARD".bold()).centered());
 
+            let is_time_lb = self.mode.leaderboard_type() == Some(LeaderboardType::LowestTime);
             let top_5 = self.high_scores.get_top_5(&self.game_mode_name);
             for i in 0..5 {
                 let rank = i + 1;
@@ -271,7 +348,14 @@ impl Widget for &mut GameoverWidget {
 
                 if let Some(entry) = top_5.get(i) {
                     let initials_str = format!("{:<6}", entry.initials.to_string());
-                    let score_str = format!("{:>10}", GameoverWidget::format_number(entry.score));
+                    let score_str = if is_time_lb {
+                        format!(
+                            "{:>10}",
+                            GameoverWidget::format_duration(entry.duration_millis)
+                        )
+                    } else {
+                        format!("{:>10}", GameoverWidget::format_number(entry.score))
+                    };
 
                     if is_highlighted {
                         lines.push(

@@ -1,12 +1,19 @@
 use ratatui::{
     buffer::Buffer,
-    layout::{Offset, Rect},
-    macros::{span, text},
+    layout::Rect,
     widgets::Widget,
 };
-use web_time::{Duration, Instant};
+use crate::board::Board;
 
-use crate::{blocks::Rotation, board::Board};
+#[cfg(debug_assertions)]
+use ratatui::{
+    layout::Offset,
+    macros::{span, text},
+};
+#[cfg(debug_assertions)]
+use web_time::{Duration, Instant};
+#[cfg(debug_assertions)]
+use crate::blocks::Rotation;
 
 #[cfg(debug_assertions)]
 pub struct DebugWidget {
@@ -19,6 +26,7 @@ pub struct DebugWidget {
     rotation: Rotation,
 }
 
+#[cfg(debug_assertions)]
 impl DebugWidget {
     pub fn new() -> Self {
         Self {
@@ -38,6 +46,7 @@ impl DebugWidget {
     }
 }
 
+#[cfg(debug_assertions)]
 impl Widget for &mut DebugWidget {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let current_time = Instant::now();
@@ -62,4 +71,21 @@ impl Widget for &mut DebugWidget {
         .left_aligned()
         .render(area.offset(Offset::new(3, 0)), buf);
     }
+}
+
+#[cfg(not(debug_assertions))]
+pub struct DebugWidget;
+
+#[cfg(not(debug_assertions))]
+impl DebugWidget {
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn copy_metrics(&mut self, _board: &Board) {}
+}
+
+#[cfg(not(debug_assertions))]
+impl Widget for &mut DebugWidget {
+    fn render(self, _area: Rect, _buf: &mut Buffer) {}
 }

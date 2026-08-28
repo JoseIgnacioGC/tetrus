@@ -1,4 +1,4 @@
-use crate::utils::event::{KeyCode, KeyEvent};
+use crate::utils::wasm_event::{KeyCode, KeyEvent};
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
@@ -211,11 +211,7 @@ impl<'a> Widget for &mut MenuWidget<'a> {
                             );
                         } else {
                             menu_text.push_line(
-                                Line::from(vec![
-                                    span!("[←]").cyan(),
-                                    span!(" back"),
-                                ])
-                                .centered(),
+                                Line::from(vec![span!("[←]").cyan(), span!(" back")]).centered(),
                             );
                         }
                     } else {

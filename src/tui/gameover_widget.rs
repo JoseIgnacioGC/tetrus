@@ -1,4 +1,4 @@
-use crate::utils::event::{KeyCode, KeyEvent};
+use crate::utils::wasm_event::{KeyCode, KeyEvent};
 use ratatui::{
     buffer::Buffer,
     layout::{Margin, Rect},

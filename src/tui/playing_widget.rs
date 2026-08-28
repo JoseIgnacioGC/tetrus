@@ -1,7 +1,6 @@
-#[cfg(debug_assertions)]
-use crate::tui::debug_widget::DebugWidget;
 use crate::tui::{
     board_widget::BoardWidget,
+    debug_widget::DebugWidget,
     gameover_widget::GameoverWidget,
     held_block_widget::HeldBlockWidget,
     menu_widget::MenuWidget,
@@ -37,6 +36,7 @@ pub struct PlayingWidgets {
     pub movement_widget: MovementWidget,
     pub held_block_widget: HeldBlockWidget,
     pub next_blocks_widget: NextBlocksWidget,
+    pub debug_widget: DebugWidget,
 }
 
 impl PlayingWidgets {
@@ -49,6 +49,7 @@ impl PlayingWidgets {
             movement_widget: MovementWidget::new(),
             held_block_widget: HeldBlockWidget::new(),
             next_blocks_widget: NextBlocksWidget::new(),
+            debug_widget: DebugWidget::new(),
         }
     }
 
@@ -61,15 +62,11 @@ impl PlayingWidgets {
             movement_widget: MovementWidget::new(),
             held_block_widget: HeldBlockWidget::new(),
             next_blocks_widget: NextBlocksWidget::new(),
+            debug_widget: DebugWidget::new(),
         }
     }
 
-    pub fn render(
-        &mut self,
-        title: &Line,
-        #[cfg(debug_assertions)] debug_widget: &mut DebugWidget,
-        frame: &mut Frame,
-    ) {
+    pub fn render(&mut self, title: &Line, frame: &mut Frame) {
         let [_, title_area, game_area, _] =
             vertical![*= 1, == 3, == ROWS, *= 1].areas(frame.area());
         let [left_area, board_area, next_blocks_area] =
@@ -85,11 +82,8 @@ impl PlayingWidgets {
         self.metrics_widget.copy_metrics(&self.board_widget.board);
         frame.render_widget(&self.metrics_widget, metrics_area);
 
-        #[cfg(debug_assertions)]
-        {
-            debug_widget.copy_metrics(&self.board_widget.board);
-            frame.render_widget(debug_widget, metrics_area);
-        }
+        self.debug_widget.copy_metrics(&self.board_widget.board);
+        frame.render_widget(&mut self.debug_widget, metrics_area);
 
         frame.render_widget(&self.board_widget, board_area);
 

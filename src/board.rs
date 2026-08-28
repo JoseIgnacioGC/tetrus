@@ -1,3 +1,4 @@
+use crate::utils::wasm_event::KeyCode;
 use crate::{
     blocks::{Block, Rotation},
     blocks_manager::BlocksManager,
@@ -7,7 +8,6 @@ use crate::{
     },
     utils::timer::Timer,
 };
-use crate::utils::event::KeyCode;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
@@ -709,7 +709,11 @@ impl Widget for &Board {
 
 pub fn grid_from_str(s: &str) -> Grid {
     let mut grid: Grid = [[None; COLUMNS as usize]; ROWS as usize];
-    let lines: Vec<&str> = s.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = s
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
     let num_lines = lines.len();
     let start_row = (ROWS as usize).saturating_sub(num_lines);
 

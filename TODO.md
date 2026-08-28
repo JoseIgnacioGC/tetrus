@@ -31,6 +31,7 @@
 
 ### Game Modes
 
+- [ ] Improve board.rs abstraction, game loop logic should be its own struct. Each game mode (widget) should manage the same game stats in different ways.
 - [x] Endless
 - [ ] 40 Lines
 - [ ] Blitz
@@ -71,7 +72,6 @@
 - [x] Implement better score system (T-Spin, Back-to-Back, Perfect Clear).
 - [x] Add an option to return to menu in game over.
 - [x] Block "space" key for some time when you die to avoid unintentional fast restart.
-- [ ] Implement optional (or default) background color.
 - [x] Implement local stored score system.
 - [x] Implement display top 5 best scores in game over modal.
 

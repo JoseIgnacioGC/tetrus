@@ -1,4 +1,4 @@
-use crate::utils::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+use crate::utils::wasm_event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use ratatui::{
     buffer::Buffer,
     style::{Color, Modifier},

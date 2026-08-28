@@ -1,4 +1,5 @@
 mod board_widget;
+mod debug_widget;
 mod gameover_widget;
 mod held_block_widget;
 mod menu_widget;
@@ -8,11 +9,6 @@ mod next_blocks_widget;
 mod playing_widget;
 mod warning_widget;
 
-#[cfg(debug_assertions)]
-mod debug_widget;
-
-#[cfg(debug_assertions)]
-use crate::tui::debug_widget::DebugWidget;
 use crate::tui::{
     board_widget::BoardState,
     gameover_widget::{GameoverState, GameoverWidget},
@@ -43,8 +39,6 @@ pub struct Game<'a> {
     game_state: GameState<'a>,
     active_game_mode: ActiveGameMode,
     warning_widget: WarningWidget,
-    #[cfg(debug_assertions)]
-    debug_widget: DebugWidget,
 }
 
 impl<'a> Game<'a> {
@@ -64,12 +58,10 @@ impl<'a> Game<'a> {
             game_state: GameState::Menu(MenuWidget::new(title)),
             active_game_mode: ActiveGameMode::Endless,
             warning_widget: WarningWidget::new(),
-            #[cfg(debug_assertions)]
-            debug_widget: DebugWidget::new(),
         }
     }
 
-    pub fn handle_key_event(&mut self, event: crate::utils::event::KeyEvent) -> bool {
+    pub fn handle_key_event(&mut self, event: crate::utils::wasm_event::KeyEvent) -> bool {
         match &mut self.game_state {
             GameState::Menu(menu_widget) => match menu_widget.handle_key_event(event) {
                 MenuState::Brake => true,
@@ -166,20 +158,10 @@ impl<'a> Game<'a> {
                     Self::render_menu(menu_widget, frame);
                 }
                 GameState::Game(playing) => {
-                    playing.render(
-                        &self.title,
-                        #[cfg(debug_assertions)]
-                        &mut self.debug_widget,
-                        frame,
-                    );
+                    playing.render(&self.title, frame);
                 }
                 GameState::GameOver(data) => {
-                    data.playing.render(
-                        &self.title,
-                        #[cfg(debug_assertions)]
-                        &mut self.debug_widget,
-                        frame,
-                    );
+                    data.playing.render(&self.title, frame);
                     frame.render_widget(&mut data.gameover_widget, frame.area());
                 }
             };

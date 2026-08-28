@@ -4,9 +4,10 @@ use ratatui::{
     layout::Rect,
     macros::{constraint, span},
     style::Stylize,
-    text::{Line, Span, Text, ToSpan},
+    text::{Line, Text},
     widgets::Widget,
 };
+use strum::{EnumCount, IntoStaticStr, VariantArray};
 
 #[derive(Default, PartialEq, Eq)]
 pub enum MenuState {
@@ -24,14 +25,65 @@ pub enum MenuScreen {
     LearnMoves,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, VariantArray, EnumCount, IntoStaticStr)]
+pub enum MainMenuOption {
+    #[strum(serialize = "endless")]
+    Endless,
+    #[strum(serialize = "learn moves")]
+    LearnMoves,
+    #[strum(serialize = "quit")]
+    Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, VariantArray, EnumCount, IntoStaticStr)]
+pub enum LearnMovePreset {
+    #[strum(serialize = "T-Spin Double Setup")]
+    TSpinDouble,
+    #[strum(serialize = "T-Spin Triple Setup")]
+    TSpinTriple,
+    #[strum(serialize = "Quad Clear Setup")]
+    QuadClear,
+    #[strum(serialize = "L-Spin Setup")]
+    LSpin,
+    #[strum(serialize = "J-Spin Setup")]
+    JSpin,
+    #[strum(serialize = "S-Spin Setup")]
+    SSpin,
+    #[strum(serialize = "Z-Spin Setup")]
+    ZSpin,
+}
+
+impl LearnMovePreset {
+    pub fn create_grid(&self) -> crate::board::Grid {
+        match self {
+            Self::TSpinDouble => crate::board::presets::t_spin_double(),
+            Self::TSpinTriple => crate::board::presets::t_spin_triple(),
+            Self::QuadClear => crate::board::presets::quad_clear(),
+            Self::LSpin => crate::board::presets::l_spin(),
+            Self::JSpin => crate::board::presets::j_spin(),
+            Self::SSpin => crate::board::presets::s_spin(),
+            Self::ZSpin => crate::board::presets::z_spin(),
+        }
+    }
+
+    pub const fn pieces(&self) -> &'static [crate::blocks::Block] {
+        match self {
+            Self::TSpinDouble | Self::TSpinTriple => &[crate::blocks::Block::T],
+            Self::QuadClear => &[crate::blocks::Block::Line],
+            Self::LSpin => &[crate::blocks::Block::L],
+            Self::JSpin => &[crate::blocks::Block::J],
+            Self::SSpin => &[crate::blocks::Block::S],
+            Self::ZSpin => &[crate::blocks::Block::Z],
+        }
+    }
+}
+
 pub struct MenuWidget<'a> {
     title: Line<'a>,
     option_index: usize,
-    menu_options: [Span<'a>; 3],
     screen: MenuScreen,
     learn_moves_index: usize,
     gravity: usize,
-    learn_options: [Span<'a>; 8],
 }
 
 impl<'a> MenuWidget<'a> {
@@ -39,27 +91,16 @@ impl<'a> MenuWidget<'a> {
         Self {
             title,
             option_index: 0,
-            menu_options: ["endless".into(), "learn moves".into(), "quit".into()],
             screen: MenuScreen::Main,
             learn_moves_index: 1,
             gravity: 1,
-            learn_options: [
-                "T-Spin Double Setup".into(),
-                "T-Spin Triple Setup".into(),
-                "Quad Clear Setup".into(),
-                "L-Spin Setup".into(),
-                "J-Spin Setup".into(),
-                "S-Spin Setup".into(),
-                "Z-Spin Setup".into(),
-                "[←] back".into(),
-            ],
         }
     }
 
     pub fn handle_key_event(&mut self, event: KeyEvent) -> MenuState {
         match self.screen {
             MenuScreen::Main => {
-                let options_len = self.menu_options.len();
+                let options_len = MainMenuOption::COUNT;
                 match event.code {
                     KeyCode::Up => {
                         self.option_index = (self.option_index + options_len - 1) % options_len;
@@ -69,22 +110,23 @@ impl<'a> MenuWidget<'a> {
                         self.option_index = (self.option_index + 1) % options_len;
                         MenuState::Pass
                     }
-                    KeyCode::Enter | KeyCode::Char(' ') => match self.option_index {
-                        0 => MenuState::EnterGame,
-                        1 => {
-                            self.screen = MenuScreen::LearnMoves;
-                            self.learn_moves_index = 1;
-                            MenuState::Pass
+                    KeyCode::Enter | KeyCode::Char(' ') => {
+                        match MainMenuOption::VARIANTS[self.option_index] {
+                            MainMenuOption::Endless => MenuState::EnterGame,
+                            MainMenuOption::LearnMoves => {
+                                self.screen = MenuScreen::LearnMoves;
+                                self.learn_moves_index = 1;
+                                MenuState::Pass
+                            }
+                            MainMenuOption::Quit => MenuState::Brake,
                         }
-                        2 => MenuState::Brake,
-                        _ => unreachable!(),
-                    },
+                    }
                     KeyCode::Esc => MenuState::Brake,
                     _ => MenuState::Pass,
                 }
             }
             MenuScreen::LearnMoves => {
-                let total_len = 1 + self.learn_options.len();
+                let total_len = 1 + LearnMovePreset::COUNT + 1;
                 match event.code {
                     KeyCode::Up => {
                         self.learn_moves_index =
@@ -116,49 +158,21 @@ impl<'a> MenuWidget<'a> {
                         self.screen = MenuScreen::Main;
                         MenuState::Pass
                     }
-                    KeyCode::Enter | KeyCode::Char(' ') => match self.learn_moves_index {
-                        0 => MenuState::Pass,
-                        1 => MenuState::EnterGameWithPreset(
-                            crate::board::presets::t_spin_double(),
-                            &[crate::blocks::Block::T],
-                            self.gravity,
-                        ),
-                        2 => MenuState::EnterGameWithPreset(
-                            crate::board::presets::t_spin_triple(),
-                            &[crate::blocks::Block::T],
-                            self.gravity,
-                        ),
-                        3 => MenuState::EnterGameWithPreset(
-                            crate::board::presets::quad_clear(),
-                            &[crate::blocks::Block::Line],
-                            self.gravity,
-                        ),
-                        4 => MenuState::EnterGameWithPreset(
-                            crate::board::presets::l_spin(),
-                            &[crate::blocks::Block::L],
-                            self.gravity,
-                        ),
-                        5 => MenuState::EnterGameWithPreset(
-                            crate::board::presets::j_spin(),
-                            &[crate::blocks::Block::J],
-                            self.gravity,
-                        ),
-                        6 => MenuState::EnterGameWithPreset(
-                            crate::board::presets::s_spin(),
-                            &[crate::blocks::Block::S],
-                            self.gravity,
-                        ),
-                        7 => MenuState::EnterGameWithPreset(
-                            crate::board::presets::z_spin(),
-                            &[crate::blocks::Block::Z],
-                            self.gravity,
-                        ),
-                        8 => {
+                    KeyCode::Enter | KeyCode::Char(' ') => {
+                        if self.learn_moves_index == 0 {
+                            MenuState::Pass
+                        } else if self.learn_moves_index <= LearnMovePreset::COUNT {
+                            let preset = &LearnMovePreset::VARIANTS[self.learn_moves_index - 1];
+                            MenuState::EnterGameWithPreset(
+                                preset.create_grid(),
+                                preset.pieces(),
+                                self.gravity,
+                            )
+                        } else {
                             self.screen = MenuScreen::Main;
                             MenuState::Pass
                         }
-                        _ => unreachable!(),
-                    },
+                    }
                     _ => MenuState::Pass,
                 }
             }
@@ -169,8 +183,8 @@ impl<'a> MenuWidget<'a> {
 impl<'a> Widget for &mut MenuWidget<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         if self.screen == MenuScreen::LearnMoves {
+            let total_options = 1 + LearnMovePreset::COUNT + 1;
             let max_visible = (area.height.saturating_sub(6) as usize).max(4);
-            let total_options = 1 + self.learn_options.len();
             let scroll_offset = if self.learn_moves_index >= max_visible {
                 self.learn_moves_index - max_visible + 1
             } else {
@@ -197,31 +211,26 @@ impl<'a> Widget for &mut MenuWidget<'a> {
                         menu_text.push_line(Line::from(text));
                     }
                     menu_text.push_line(Line::raw(""));
-                } else {
-                    let option_idx = i - 1;
-                    if option_idx == 7 {
-                        if is_selected {
-                            menu_text.push_line(
-                                Line::from(vec![
-                                    span!("- ").green().bold(),
-                                    span!("[←]").cyan().bold(),
-                                    span!(" back -").green().bold(),
-                                ])
-                                .centered(),
-                            );
-                        } else {
-                            menu_text.push_line(
-                                Line::from(vec![span!("[←]").cyan(), span!(" back")]).centered(),
-                            );
-                        }
+                } else if i <= LearnMovePreset::COUNT {
+                    let option_name: &'static str = (&LearnMovePreset::VARIANTS[i - 1]).into();
+                    if is_selected {
+                        menu_text.push_line(span!("- {} -", option_name).green().bold());
                     } else {
-                        let option = &self.learn_options[option_idx];
-                        if is_selected {
-                            menu_text.push_line(span!("- {} -", option).green().bold());
-                        } else {
-                            menu_text.push_line(option.to_span());
-                        }
+                        menu_text.push_line(Line::from(option_name));
                     }
+                } else if is_selected {
+                    menu_text.push_line(
+                        Line::from(vec![
+                            span!("- ").green().bold(),
+                            span!("[←]").cyan().bold(),
+                            span!(" back -").green().bold(),
+                        ])
+                        .centered(),
+                    );
+                } else {
+                    menu_text.push_line(
+                        Line::from(vec![span!("[←]").cyan(), span!(" back")]).centered(),
+                    );
                 }
             }
 
@@ -238,11 +247,12 @@ impl<'a> Widget for &mut MenuWidget<'a> {
         let mut menu_text = Text::from(self.title.clone());
         menu_text.push_line(Line::raw(""));
 
-        for (i, option) in self.menu_options.iter().enumerate() {
+        for (i, option) in MainMenuOption::VARIANTS.iter().enumerate() {
+            let name: &'static str = option.into();
             if i == self.option_index {
-                menu_text.push_line(span!("- {} -", option).green().bold());
+                menu_text.push_line(span!("- {} -", name).green().bold());
             } else {
-                menu_text.push_line(option.to_span());
+                menu_text.push_line(Line::from(name));
             }
         }
 

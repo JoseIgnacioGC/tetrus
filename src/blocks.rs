@@ -4,7 +4,7 @@ use strum::{EnumCount, VariantArray};
 
 use crate::{board::Coords, colors::ORANGE};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, EnumCount, VariantArray)]
 pub enum Rotation {
     #[default]
     Deg0,

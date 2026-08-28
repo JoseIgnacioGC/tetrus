@@ -4,10 +4,10 @@ use ratatui::{
     layout::{Margin, Rect},
     macros::{constraint, span},
     style::{Color, Stylize},
-    text::{Line, Span, Text},
+    text::{Line, Text},
     widgets::{Block, Clear, Widget},
 };
-
+use strum::{EnumCount, IntoStaticStr, VariantArray};
 use web_time::Instant;
 
 use crate::{
@@ -16,13 +16,33 @@ use crate::{
     scores::{HighScores, Initials, ScoreEntry},
 };
 
-#[derive(Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum GameoverState {
     #[default]
     Pass,
     EnterGame,
     EnterMenu,
     Brake,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, VariantArray, EnumCount, IntoStaticStr)]
+pub enum GameoverOption {
+    #[strum(serialize = "again?")]
+    Again,
+    #[strum(serialize = "menu")]
+    Menu,
+    #[strum(serialize = "quit")]
+    Quit,
+}
+
+impl GameoverOption {
+    pub const fn action(&self) -> GameoverState {
+        match self {
+            Self::Again => GameoverState::EnterGame,
+            Self::Menu => GameoverState::EnterMenu,
+            Self::Quit => GameoverState::Brake,
+        }
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -37,9 +57,8 @@ pub enum GameoverMode {
     LearnMoves,
 }
 
-pub struct GameoverWidget<'a> {
+pub struct GameoverWidget {
     option_index: usize,
-    menu_options: [Span<'a>; 3],
     stage: GameoverStage,
     mode: GameoverMode,
     high_scores: HighScores,
@@ -53,11 +72,10 @@ pub struct GameoverWidget<'a> {
     opened_at: Instant,
 }
 
-impl<'a> GameoverWidget<'a> {
+impl GameoverWidget {
     pub fn new() -> Self {
         Self {
             option_index: 0,
-            menu_options: ["again?".into(), "menu".into(), "quit".into()],
             stage: GameoverStage::Menu,
             mode: GameoverMode::Endless,
             high_scores: HighScores::default(),
@@ -114,29 +132,26 @@ impl<'a> GameoverWidget<'a> {
                     GameoverState::Pass
                 }
                 KeyCode::Enter => {
-                    let final_initials = if self.initials.is_empty() {
-                        Initials::from_str("PLAYER")
-                    } else {
-                        self.initials
-                    };
-                    let rank = self.high_scores.insert(
-                        &self.game_mode_name,
-                        ScoreEntry {
-                            initials: final_initials,
-                            score: self.current_score,
-                            lines: self.current_lines,
-                            level: self.current_level,
-                        },
-                    );
-                    self.highlighted_rank = Some(rank);
-                    self.stage = GameoverStage::Menu;
-                    self.opened_at = Instant::now();
+                    if !self.initials.is_empty() {
+                        let rank = self.high_scores.insert(
+                            &self.game_mode_name,
+                            ScoreEntry {
+                                initials: self.initials,
+                                score: self.current_score,
+                                lines: self.current_lines,
+                                level: self.current_level,
+                            },
+                        );
+                        self.highlighted_rank = Some(rank);
+                        self.stage = GameoverStage::Menu;
+                    }
                     GameoverState::Pass
                 }
                 _ => GameoverState::Pass,
             },
             GameoverStage::Menu => {
-                let options_len = self.menu_options.len();
+                let options_len = GameoverOption::COUNT;
+
                 match event.code {
                     KeyCode::Up => {
                         self.option_index = (self.option_index + options_len - 1) % options_len;
@@ -146,24 +161,14 @@ impl<'a> GameoverWidget<'a> {
                         self.option_index = (self.option_index + 1) % options_len;
                         GameoverState::Pass
                     }
-                    KeyCode::Char(' ') => {
-                        if self.opened_at.elapsed() < GAMEOVER_SPACE_LOCK_DURATION {
-                            GameoverState::Pass
-                        } else {
-                            match self.option_index {
-                                0 => GameoverState::EnterGame,
-                                1 => GameoverState::EnterMenu,
-                                2 => GameoverState::Brake,
-                                _ => unreachable!(),
-                            }
-                        }
+                    KeyCode::Char(' ')
+                        if self.opened_at.elapsed() < GAMEOVER_SPACE_LOCK_DURATION =>
+                    {
+                        GameoverState::Pass
                     }
-                    KeyCode::Enter => match self.option_index {
-                        0 => GameoverState::EnterGame,
-                        1 => GameoverState::EnterMenu,
-                        2 => GameoverState::Brake,
-                        _ => unreachable!(),
-                    },
+                    KeyCode::Enter | KeyCode::Char(' ') => {
+                        GameoverOption::VARIANTS[self.option_index].action()
+                    }
                     _ => GameoverState::Pass,
                 }
             }
@@ -175,6 +180,7 @@ impl<'a> GameoverWidget<'a> {
         let mut result = String::new();
         let chars: Vec<char> = s.chars().collect();
         let len = chars.len();
+
         for (i, &c) in chars.iter().enumerate() {
             if i > 0 && (len - i) % 3 == 0 {
                 result.push(',');
@@ -185,164 +191,128 @@ impl<'a> GameoverWidget<'a> {
     }
 }
 
-impl<'a> Widget for &mut GameoverWidget<'a> {
+impl Widget for &mut GameoverWidget {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        if self.mode == GameoverMode::LearnMoves {
-            let block_width = 30;
-            let block_height = 9;
-            let block_area =
-                area.centered(constraint!(== block_width), constraint!(== block_height));
+        let block_width = (34 as u16).min(area.width.saturating_sub(4));
+        let block_height = (20 as u16).min(area.height.saturating_sub(2));
 
-            let mut lines = Vec::new();
-            lines.push(Line::from("GAME OVER".bold()).centered());
+        let block_area = area
+            .centered_horizontally(constraint!(== block_width))
+            .centered_vertically(constraint!(== block_height));
+
+        let mut lines = Vec::new();
+
+        lines.push(Line::from("GAME OVER".red().bold()).centered());
+        lines.push(Line::raw(""));
+
+        if self.mode == GameoverMode::Endless {
+            lines.push(
+                Line::from(vec![
+                    span!("SCORE:  ").bold(),
+                    span!("{:>10}", GameoverWidget::format_number(self.current_score))
+                        .yellow()
+                        .bold(),
+                ])
+                .centered(),
+            );
+            lines.push(
+                Line::from(vec![
+                    span!("LINES:  ").bold(),
+                    span!("{:>10}", GameoverWidget::format_number(self.current_lines)).cyan(),
+                ])
+                .centered(),
+            );
+            lines.push(
+                Line::from(vec![
+                    span!("LEVEL:  ").bold(),
+                    span!("{:>10}", GameoverWidget::format_number(self.current_level)).magenta(),
+                ])
+                .centered(),
+            );
             lines.push(Line::raw(""));
+        }
 
-            for (i, option) in self.menu_options.iter().enumerate() {
-                if i == self.option_index {
-                    lines.push(Line::from(span!("- {} -", option).green().bold()).centered());
+        if self.stage == GameoverStage::EnteringInitials {
+            lines.push(Line::from("NEW HIGH SCORE!".green().bold()).centered());
+            lines.push(Line::raw(""));
+            lines.push(Line::from("ENTER INITIALS:".bold()).centered());
+
+            let mut initials_spans = Vec::new();
+            let chars = self.initials.as_chars();
+
+            for i in 0..Initials::MAX_LEN {
+                if i < chars.len() {
+                    initials_spans.push(span!(" {}", chars[i]).yellow().bold());
+                } else if i == chars.len() {
+                    initials_spans.push(span!(" _").green().bold());
                 } else {
-                    lines.push(Line::from(option.clone()).centered());
+                    initials_spans.push(span!(" _").dark_gray());
                 }
             }
 
-            let inner_area = block_area
-                .inner(Margin::new(2, 1))
-                .centered_vertically(constraint!(== lines.len() as u16));
+            lines.push(Line::from(initials_spans).centered());
+            lines.push(Line::raw(""));
+            lines.push(Line::from("[Enter] submit".dim()).centered());
+        } else if self.mode == GameoverMode::Endless {
+            lines.push(Line::from("LEADERBOARD".bold()).centered());
 
-            Clear.render(block_area, buf);
-            Block::bordered()
-                .border_style(Color::Rgb(60, 60, 60))
-                .render(block_area, buf);
-
-            Text::from(lines).render(inner_area, buf);
-            return;
-        }
-
-        let block_width = 38;
-        let block_height = 19;
-
-        let block_area = area.centered(constraint!(== block_width), constraint!(== block_height));
-        let mut lines = Vec::new();
-
-        lines.push(Line::from("GAME OVER".bold()).centered());
-        lines.push(Line::raw(""));
-
-        match self.stage {
-            GameoverStage::EnteringInitials => {
-                let rank_num = self.qualified_rank.unwrap_or(1);
-                let rank_color = match rank_num {
+            let top_5 = self.high_scores.get_top_5(&self.game_mode_name);
+            for i in 0..5 {
+                let rank = i + 1;
+                let rank_color = match rank {
                     1 => GOLD,
                     2 => SILVER,
                     3 => BRONZE,
-                    _ => Color::Rgb(160, 160, 160),
+                    _ => Color::DarkGray,
                 };
 
-                let rank_label = if rank_num <= 3 {
-                    format!("#{}", rank_num)
-                } else {
-                    format!("{}", rank_num)
-                };
+                let rank_prefix = format!("{}. ", rank);
+                let is_highlighted = self.highlighted_rank == Some(rank);
 
-                lines.push(
-                    Line::from(vec![
-                        span!("you are top ").white(),
-                        span!("{}", rank_label).fg(rank_color).bold(),
-                    ])
-                    .centered(),
-                );
+                if let Some(entry) = top_5.get(i) {
+                    let initials_str = format!("{:<6}", entry.initials.to_string());
+                    let score_str = format!("{:>10}", GameoverWidget::format_number(entry.score));
 
-                lines
-                    .push(Line::from(GameoverWidget::format_number(self.current_score)).centered());
-                lines.push(Line::raw(""));
-
-                let mut slot_spans = Vec::new();
-                for i in 0..Initials::MAX_LEN {
-                    if i < self.initials.len() {
-                        let c = self.initials.as_chars()[i];
-                        slot_spans.push(span!("{} ", c).white().bold());
+                    if is_highlighted {
+                        lines.push(
+                            Line::from(vec![
+                                span!("{}", rank_prefix).green().bold(),
+                                span!("{}  ", initials_str).green().bold(),
+                                span!("{} <", score_str).green().bold(),
+                            ])
+                            .centered(),
+                        );
                     } else {
-                        slot_spans.push(span!("_ ").white().bold());
+                        lines.push(
+                            Line::from(vec![
+                                span!("{}", rank_prefix).fg(rank_color).bold(),
+                                span!("{}  ", initials_str).white(),
+                                span!("{}", score_str).yellow(),
+                            ])
+                            .centered(),
+                        );
                     }
-                }
-                lines.push(Line::from(slot_spans).centered());
-                lines.push(Line::from("enter your initials".dim()).centered());
-            }
-            GameoverStage::Menu => {
-                lines.push(Line::from(vec![span!("your score").white()]).centered());
-                lines
-                    .push(Line::from(GameoverWidget::format_number(self.current_score)).centered());
-            }
-        }
-
-        lines.push(Line::raw(""));
-        lines.push(Line::raw(""));
-
-        let top_5 = self.high_scores.get_top_5(&self.game_mode_name);
-        for i in 0..5 {
-            let rank_idx = i + 1;
-            let is_highlighted = self.highlighted_rank == Some(rank_idx);
-
-            let rank_color = match rank_idx {
-                1 => GOLD,
-                2 => SILVER,
-                3 => BRONZE,
-                _ => Color::Rgb(160, 160, 160),
-            };
-
-            let rank_prefix = if is_highlighted {
-                if rank_idx <= 3 {
-                    format!("> #{}  ", rank_idx)
-                } else {
-                    format!(">  {}  ", rank_idx)
-                }
-            } else if rank_idx <= 3 {
-                format!("  #{}  ", rank_idx)
-            } else {
-                format!("   {}  ", rank_idx)
-            };
-
-            if let Some(entry) = top_5.get(i) {
-                let initials_str = format!("{:<6}", entry.initials.to_string());
-                let score_str = format!("{:>10}", GameoverWidget::format_number(entry.score));
-
-                if is_highlighted {
-                    lines.push(
-                        Line::from(vec![
-                            span!("{}", rank_prefix).green().bold(),
-                            span!("{}  ", initials_str).green().bold(),
-                            span!("{} <", score_str).green().bold(),
-                        ])
-                        .centered(),
-                    );
                 } else {
                     lines.push(
                         Line::from(vec![
-                            span!("{}", rank_prefix).fg(rank_color).bold(),
-                            span!("{}  ", initials_str).white(),
-                            span!("{}", score_str).yellow(),
+                            span!("{}", rank_prefix).fg(rank_color),
+                            span!("------        ---").dark_gray(),
                         ])
                         .centered(),
                     );
                 }
-            } else {
-                lines.push(
-                    Line::from(vec![
-                        span!("{}", rank_prefix).fg(rank_color),
-                        span!("------        ---").dark_gray(),
-                    ])
-                    .centered(),
-                );
             }
         }
 
         if self.stage == GameoverStage::Menu {
             lines.push(Line::raw(""));
 
-            for (i, option) in self.menu_options.iter().enumerate() {
+            for (i, option) in GameoverOption::VARIANTS.iter().enumerate() {
+                let name: &'static str = option.into();
                 if i == self.option_index {
-                    lines.push(Line::from(span!("- {} -", option).green().bold()).centered());
+                    lines.push(Line::from(span!("- {} -", name).green().bold()).centered());
                 } else {
-                    lines.push(Line::from(option.clone()).centered());
+                    lines.push(Line::from(name).centered());
                 }
             }
         }

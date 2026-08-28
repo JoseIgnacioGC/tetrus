@@ -97,13 +97,13 @@ impl PlayingWidgets {
     }
 }
 
-pub struct GameOverData<'a> {
+pub struct GameOverData {
     pub playing: PlayingWidgets,
-    pub gameover_widget: GameoverWidget<'a>,
+    pub gameover_widget: GameoverWidget,
 }
 
 pub enum GameState<'a> {
     Menu(MenuWidget<'a>),
     Game(PlayingWidgets),
-    GameOver(GameOverData<'a>),
+    GameOver(GameOverData),
 }

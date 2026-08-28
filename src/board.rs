@@ -14,12 +14,13 @@ use ratatui::{
     style::{Color, Style},
     widgets::Widget,
 };
+use strum::{EnumCount, VariantArray};
 use web_time::{Duration, Instant};
 
 pub type Coords = (u16, u16, Color);
 pub type Grid = [[Option<Color>; COLUMNS as usize]; ROWS as usize];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, EnumCount, VariantArray)]
 pub enum PlayState {
     #[default]
     Playing,
@@ -494,30 +495,16 @@ impl Board {
                 }
                 _ => {}
             }
-        } else {
-            match cleared {
-                1 => {
-                    base_score = 100;
-                    movement_name = "single";
-                }
-                2 => {
-                    base_score = 300;
-                    movement_name = "double";
-                }
-                3 => {
-                    base_score = 500;
-                    movement_name = "triple";
-                }
-                4 => {
-                    base_score = 800;
-                    movement_name = if self.stats.b2b_count > 0 {
-                        "B2B quad"
-                    } else {
-                        "quad"
-                    };
-                }
-                _ => {}
-            }
+        } else if cleared > 0 && cleared <= 4 {
+            const NORMAL_SCORES: [usize; 5] = [0, 100, 300, 500, 800];
+            const NORMAL_NAMES: [&str; 5] = ["", "single", "double", "triple", "quad"];
+
+            base_score = NORMAL_SCORES[cleared];
+            movement_name = if cleared == 4 && self.stats.b2b_count > 0 {
+                "B2B quad"
+            } else {
+                NORMAL_NAMES[cleared]
+            };
         }
 
         if is_difficult {
@@ -530,12 +517,11 @@ impl Board {
         }
 
         if is_perfect_clear {
-            let pc_bonus = match cleared {
-                1 => 800,
-                2 => 1200,
-                3 => 1800,
-                4 => 2000,
-                _ => 2000,
+            const PC_BONUSES: [usize; 5] = [0, 800, 1200, 1800, 2000];
+            let pc_bonus = if cleared <= 4 {
+                PC_BONUSES[cleared]
+            } else {
+                2000
             };
             base_score += pc_bonus;
             movement_name = "Perfect Clear!";

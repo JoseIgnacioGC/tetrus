@@ -44,9 +44,9 @@ impl Rotation {
 
 #[derive(Debug, Clone, Copy, EnumCount, VariantArray, PartialEq, Eq)]
 pub enum Block {
-    Square,
+    O,
     T,
-    Line,
+    I,
     L,
     J,
     Z,
@@ -56,17 +56,17 @@ pub enum Block {
 impl Block {
     pub const fn side_len(self) -> u16 {
         match self {
-            Self::Square => 2,
-            Self::Line => 4,
+            Self::O => 2,
+            Self::I => 4,
             _ => 3,
         }
     }
 
     pub const fn color(self) -> Color {
         match self {
-            Self::Square => Color::Yellow,
+            Self::O => Color::Yellow,
             Self::T => Color::Magenta,
-            Self::Line => Color::Cyan,
+            Self::I => Color::Cyan,
             Self::L => ORANGE,
             Self::J => Color::Blue,
             Self::Z => Color::Red,
@@ -76,9 +76,9 @@ impl Block {
 
     const fn base_coordinates(self) -> &'static [(u16, u16); 4] {
         match self {
-            Self::Square => &[(0, 0), (1, 0), (0, 1), (1, 1)],
+            Self::O => &[(0, 0), (1, 0), (0, 1), (1, 1)],
             Self::T => &[(1, 0), (0, 1), (1, 1), (2, 1)],
-            Self::Line => &[(0, 1), (1, 1), (2, 1), (3, 1)],
+            Self::I => &[(0, 1), (1, 1), (2, 1), (3, 1)],
             Self::L => &[(2, 0), (0, 1), (1, 1), (2, 1)],
             Self::J => &[(0, 0), (0, 1), (1, 1), (2, 1)],
             Self::Z => &[(0, 0), (1, 0), (1, 1), (2, 1)],

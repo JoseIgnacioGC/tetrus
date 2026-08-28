@@ -12,7 +12,7 @@ pub struct NextBlocksWidget {
 impl NextBlocksWidget {
     pub fn new() -> Self {
         Self {
-            next_blocks: [Block::Square; 5],
+            next_blocks: [Block::O; 5],
         }
     }
 

@@ -69,7 +69,7 @@ impl LearnMovePreset {
     pub const fn pieces(&self) -> &'static [crate::blocks::Block] {
         match self {
             Self::TSpinDouble | Self::TSpinTriple => &[crate::blocks::Block::T],
-            Self::QuadClear => &[crate::blocks::Block::Line],
+            Self::QuadClear => &[crate::blocks::Block::I],
             Self::LSpin => &[crate::blocks::Block::L],
             Self::JSpin => &[crate::blocks::Block::J],
             Self::SSpin => &[crate::blocks::Block::S],

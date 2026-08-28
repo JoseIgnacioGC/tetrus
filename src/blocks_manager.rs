@@ -113,7 +113,7 @@ impl BlocksManager {
         let curr = &self.bags[self.active_bag as usize];
         let next = &self.bags[(1 - self.active_bag) as usize];
 
-        let mut result = [Block::Square; 5];
+        let mut result = [Block::O; 5];
         for i in 0..5 {
             let idx = self.current_index as usize + i;
             if idx < Block::COUNT {

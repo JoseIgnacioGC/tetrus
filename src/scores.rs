@@ -14,6 +14,16 @@ use storage::fs as storage_backend;
 #[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
 use storage::web as storage_backend;
 
+#[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
+pub fn set_web_scores_json(json: &str) -> bool {
+    storage_backend::set_scores_json(json)
+}
+
+#[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
+pub fn take_web_saved_score_json() -> Option<String> {
+    storage_backend::take_saved_entry_json()
+}
+
 use crate::modes::LeaderboardType;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, io};
@@ -134,6 +144,8 @@ impl HighScores {
             .unwrap_or(1);
 
         entries.truncate(Self::TOP_LIMIT);
+        #[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
+        storage_backend::record_saved_entry(mode, &target_entry);
         let _ = self.save();
         rank
     }

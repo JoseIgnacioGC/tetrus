@@ -16,6 +16,8 @@ use wasm_bindgen::prelude::*;
 pub struct TetrusWasm {
     game: tui::Game<'static>,
     terminal: Terminal<TestBackend>,
+    quit_requested: bool,
+    started_mode: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -29,7 +31,12 @@ impl TetrusWasm {
         let mut game = tui::Game::new();
         let _ = game.draw(&mut terminal);
 
-        Ok(Self { game, terminal })
+        Ok(Self {
+            game,
+            terminal,
+            quit_requested: false,
+            started_mode: None,
+        })
     }
 
     pub fn tick(&mut self) -> String {
@@ -39,8 +46,14 @@ impl TetrusWasm {
     }
 
     pub fn handle_key(&mut self, key: &str, code: &str) -> String {
+        let was_playing = self.game.is_playing();
         if let Some(event) = parse_web_key(key, code) {
-            self.game.handle_key_event(event);
+            if self.game.handle_key_event(event) {
+                self.quit_requested = true;
+            }
+        }
+        if !was_playing && self.game.is_playing() {
+            self.started_mode = Some(self.game.active_mode_name().to_string());
         }
         let _ = self.game.draw(&mut self.terminal);
         buffer_to_ansi(self.terminal.backend().buffer())
@@ -55,5 +68,46 @@ impl TetrusWasm {
     pub fn render(&mut self) -> String {
         let _ = self.game.draw(&mut self.terminal);
         buffer_to_ansi(self.terminal.backend().buffer())
+    }
+
+    pub fn take_quit_signal(&mut self) -> bool {
+        let signal = self.quit_requested;
+        self.quit_requested = false;
+        signal
+    }
+
+    pub fn take_started_mode(&mut self) -> Option<String> {
+        self.started_mode.take()
+    }
+
+    pub fn reset_to_menu(&mut self) -> String {
+        self.quit_requested = false;
+        self.started_mode = None;
+        self.game.reset_to_menu();
+        let _ = self.game.draw(&mut self.terminal);
+        buffer_to_ansi(self.terminal.backend().buffer())
+    }
+
+    pub fn set_scores_json(&mut self, json: &str) -> bool {
+        #[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
+        {
+            return crate::scores::set_web_scores_json(json);
+        }
+        #[cfg(not(all(not(feature = "vhs"), target_arch = "wasm32")))]
+        {
+            let _ = json;
+            false
+        }
+    }
+
+    pub fn take_saved_score_json(&mut self) -> Option<String> {
+        #[cfg(all(not(feature = "vhs"), target_arch = "wasm32"))]
+        {
+            return crate::scores::take_web_saved_score_json();
+        }
+        #[cfg(not(all(not(feature = "vhs"), target_arch = "wasm32")))]
+        {
+            None
+        }
     }
 }

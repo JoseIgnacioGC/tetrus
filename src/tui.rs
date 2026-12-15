@@ -62,6 +62,18 @@ impl<'a> Game<'a> {
         }
     }
 
+    pub fn is_playing(&self) -> bool {
+        matches!(self.game_state, GameState::Game(_))
+    }
+
+    pub fn active_mode_name(&self) -> &'static str {
+        self.active_game_mode.mode_name()
+    }
+
+    pub fn reset_to_menu(&mut self) {
+        self.game_state = GameState::Menu(MenuWidget::new(self.title.clone()));
+    }
+
     pub fn handle_key_event(&mut self, event: crate::utils::wasm_event::KeyEvent) -> bool {
         match &mut self.game_state {
             GameState::Menu(menu_widget) => match menu_widget.handle_key_event(event) {

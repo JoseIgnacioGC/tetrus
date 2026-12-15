@@ -132,10 +132,13 @@ impl BoardWidget {
         self.last_tick = current_time;
 
         if self.board.is_paused() {
-            let elapsed = current_time.elapsed();
-            if elapsed < self.tick_interval {
-                std::thread::sleep(self.tick_interval - elapsed);
-            };
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let elapsed = current_time.elapsed();
+                if elapsed < self.tick_interval {
+                    std::thread::sleep(self.tick_interval - elapsed);
+                }
+            }
 
             return BoardState::Paused;
         }
@@ -175,10 +178,13 @@ impl BoardWidget {
             return BoardState::GameOver(GameEndReason::Victory);
         }
 
-        let elapsed = current_time.elapsed();
-        if elapsed < self.tick_interval {
-            std::thread::sleep(self.tick_interval - elapsed);
-        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let elapsed = current_time.elapsed();
+            if elapsed < self.tick_interval {
+                std::thread::sleep(self.tick_interval - elapsed);
+            }
+        }
 
         BoardState::Pass
     }

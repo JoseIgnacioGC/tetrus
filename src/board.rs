@@ -528,11 +528,15 @@ impl Board {
         }
 
         if is_perfect_clear {
-            const PC_BONUSES: [usize; 5] = [0, 800, 1200, 1800, 2000];
-            let pc_bonus = if cleared <= 4 {
-                PC_BONUSES[cleared]
+            let pc_bonus = if self.mode == GameMode::Blitz {
+                3500
             } else {
-                2000
+                const PC_BONUSES: [usize; 5] = [0, 800, 1200, 1800, 2000];
+                if cleared <= 4 {
+                    PC_BONUSES[cleared]
+                } else {
+                    2000
+                }
             };
             base_score += pc_bonus;
             movement_name = "Perfect Clear!";

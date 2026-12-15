@@ -31,6 +31,8 @@ pub enum MainMenuOption {
     Endless,
     #[strum(serialize = "40 lines")]
     Sprint40,
+    #[strum(serialize = "blitz")]
+    Blitz,
     #[strum(serialize = "learn moves")]
     LearnMoves,
     #[strum(serialize = "quit")]
@@ -116,6 +118,7 @@ impl<'a> MenuWidget<'a> {
                         match MainMenuOption::VARIANTS[self.option_index] {
                             MainMenuOption::Endless => MenuState::EnterGame(GameMode::Endless),
                             MainMenuOption::Sprint40 => MenuState::EnterGame(GameMode::Sprint40),
+                            MainMenuOption::Blitz => MenuState::EnterGame(GameMode::Blitz),
                             MainMenuOption::LearnMoves => {
                                 self.screen = MenuScreen::LearnMoves;
                                 self.learn_moves_index = 1;

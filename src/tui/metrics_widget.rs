@@ -53,7 +53,12 @@ impl MetricsWidget {
 
     pub fn copy_metrics(&mut self, board: &Board) {
         self.mode = board.mode;
-        self.format_instant(&board.timer.elapsed());
+        let elapsed = board.timer.elapsed();
+        if let Some(limit) = board.mode.time_limit() {
+            self.format_instant(&limit.saturating_sub(elapsed));
+        } else {
+            self.format_instant(&elapsed);
+        }
         self.level = board.stats.level;
         self.cleaned_lines = board.stats.cleaned_lines;
         self.score = board.stats.score;
@@ -74,6 +79,25 @@ impl Widget for &MetricsWidget {
                         "{}⁄{}",
                         to_superscript(self.cleaned_lines),
                         to_superscript(40)
+                    )],
+                    "time",
+                    self.time.as_str(),
+                ]
+                .right_aligned()
+                .render(area, buf);
+            }
+            GameMode::Blitz => {
+                let goal = self.target_goal.unwrap_or(3);
+                text![
+                    "score",
+                    to_superscript_with_separator(self.score),
+                    "lv",
+                    to_superscript(self.level),
+                    "lines",
+                    line![span!(
+                        "{}⁄{}",
+                        to_superscript(self.cleaned_lines),
+                        to_superscript(goal)
                     )],
                     "time",
                     self.time.as_str(),

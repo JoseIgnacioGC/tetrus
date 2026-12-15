@@ -305,6 +305,47 @@ impl Widget for &mut GameoverWidget {
                 );
                 lines.push(Line::raw(""));
             }
+            GameMode::Blitz => {
+                lines.push(
+                    Line::from(vec![
+                        span!("SCORE:  ").bold(),
+                        span!("{:>10}", GameoverWidget::format_number(self.current_score))
+                            .yellow()
+                            .bold(),
+                    ])
+                    .centered(),
+                );
+                lines.push(
+                    Line::from(vec![
+                        span!("LINES:  ").bold(),
+                        span!("{:>10}", GameoverWidget::format_number(self.current_lines)).cyan(),
+                    ])
+                    .centered(),
+                );
+                lines.push(
+                    Line::from(vec![
+                        span!("LEVEL:  ").bold(),
+                        span!("{:>10}", GameoverWidget::format_number(self.current_level))
+                            .magenta(),
+                    ])
+                    .centered(),
+                );
+                lines.push(
+                    Line::from(vec![
+                        span!("TIME:   ").bold(),
+                        span!(
+                            "{:>10}",
+                            GameoverWidget::format_duration(
+                                self.current_duration.as_millis() as u64
+                            )
+                        )
+                        .green()
+                        .bold(),
+                    ])
+                    .centered(),
+                );
+                lines.push(Line::raw(""));
+            }
             GameMode::LearnMoves { .. } => {}
         }
 

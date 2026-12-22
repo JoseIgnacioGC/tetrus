@@ -66,6 +66,13 @@ impl<'a> Game<'a> {
         matches!(self.game_state, GameState::Game(_))
     }
 
+    pub fn is_entering_initials(&self) -> bool {
+        matches!(
+            &self.game_state,
+            GameState::GameOver(data) if data.gameover_widget.is_entering_initials()
+        )
+    }
+
     pub fn active_mode_name(&self) -> &'static str {
         self.active_game_mode.mode_name()
     }

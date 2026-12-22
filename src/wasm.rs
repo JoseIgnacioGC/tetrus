@@ -80,6 +80,10 @@ impl TetrusWasm {
         self.started_mode.take()
     }
 
+    pub fn is_entering_initials(&self) -> bool {
+        self.game.is_entering_initials()
+    }
+
     pub fn reset_to_menu(&mut self) -> String {
         self.quit_requested = false;
         self.started_mode = None;

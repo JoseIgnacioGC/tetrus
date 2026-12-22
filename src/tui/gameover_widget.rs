@@ -139,18 +139,19 @@ impl GameoverWidget {
         }
     }
 
+    pub fn is_entering_initials(&self) -> bool {
+        self.stage == GameoverStage::EnteringInitials
+    }
+
     pub fn handle_key_event(&mut self, event: KeyEvent) -> GameoverState {
         match self.stage {
             GameoverStage::EnteringInitials => match event.code {
-                KeyCode::Char(c) => {
-                    self.initials.push(c);
+                KeyCode::Char(' ')
+                    if self.opened_at.elapsed() < GAMEOVER_SPACE_LOCK_DURATION =>
+                {
                     GameoverState::Pass
                 }
-                KeyCode::Backspace => {
-                    self.initials.pop();
-                    GameoverState::Pass
-                }
-                KeyCode::Enter => {
+                KeyCode::Enter | KeyCode::Char(' ') => {
                     if !self.initials.is_empty() {
                         let lb_type = self
                             .mode
@@ -171,6 +172,14 @@ impl GameoverWidget {
                         self.highlighted_rank = Some(rank);
                         self.stage = GameoverStage::Menu;
                     }
+                    GameoverState::Pass
+                }
+                KeyCode::Char(c) => {
+                    self.initials.push(c);
+                    GameoverState::Pass
+                }
+                KeyCode::Backspace => {
+                    self.initials.pop();
                     GameoverState::Pass
                 }
                 _ => GameoverState::Pass,
@@ -369,7 +378,7 @@ impl Widget for &mut GameoverWidget {
 
             lines.push(Line::from(initials_spans).centered());
             lines.push(Line::raw(""));
-            lines.push(Line::from("[Enter] submit".dim()).centered());
+            lines.push(Line::from("[Enter/Space] submit".dim()).centered());
         } else if self.mode.leaderboard_type().is_some() {
             lines.push(Line::from("LEADERBOARD".bold()).centered());
 
